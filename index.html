@@ -1,0 +1,2696 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="theme-color" content="#000000">
+<title>SurfaBeam Clone</title>
+<style>
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; user-select: none; -webkit-user-select: none; }
+  html, body { margin: 0; padding: 0; width: 100%; height: 100%; overflow: hidden; background: #000; color: #fff; font-family: system-ui, -apple-system, sans-serif; overscroll-behavior: none; -webkit-overflow-scrolling: auto; }
+  #stage { position: fixed; top: 0; left: 0; right: 0; bottom: 0; touch-action: none; background: #111; display: block; width: 100vw; height: 100vh; width: 100dvw; height: 100dvh; }
+  body.projection { background: #000; }
+  body.projection #stage { background: #000; }
+  body.projection .bar, body.projection #panel, body.projection #hint { display: none !important; }
+  body.fake-fullscreen .bar, body.fake-fullscreen #panel, body.fake-fullscreen #hint { display: none !important; }
+  body.fake-fullscreen { background: #000; }
+  .bar {
+    position: fixed;
+    padding: 6px;
+    background: rgba(0,0,0,0.6);
+    backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px);
+    display: flex; gap: 4px; align-items: center;
+    z-index: 10;
+    border-radius: 14px;
+    border: 1px solid rgba(255,255,255,0.08);
+    box-shadow: 0 6px 24px rgba(0,0,0,0.35);
+  }
+  #topbar {
+    top: max(10px, env(safe-area-inset-top));
+    left: 50%; transform: translateX(-50%);
+    flex-wrap: wrap; justify-content: center;
+    max-width: calc(100vw - 16px);
+  }
+  #bottombar {
+    top: 50%;
+    right: max(8px, env(safe-area-inset-right));
+    transform: translateY(-50%);
+    flex-direction: column;
+    max-height: calc(100dvh - 120px);
+    overflow: auto;
+  }
+  #bottombar .btn { min-width: 46px; padding: 6px 8px; font-size: 15px; }
+  .drag-handle {
+    display: flex; align-items: center; justify-content: center;
+    min-width: 24px; min-height: 24px;
+    color: #777; font-size: 14px; cursor: move;
+    touch-action: none; user-select: none;
+    border-radius: 6px;
+    letter-spacing: -2px;
+  }
+  .drag-handle:hover, .drag-handle:active { color: #fff; background: rgba(255,255,255,0.08); }
+  #bottombar .drag-handle { width: 100%; }
+  .btn {
+    background: #1e1e22; border: 1px solid #333; color: #fff; padding: 8px 12px;
+    font-size: 14px; border-radius: 10px; min-width: 44px; min-height: 40px;
+    cursor: pointer; font-weight: 500; touch-action: manipulation;
+  }
+  .btn:active { transform: scale(0.96); }
+  .btn.active { background: #06f; border-color: #06f; }
+  .btn.danger { background: #c33; border-color: #c33; }
+  .btn.ghost { background: transparent; border-color: #444; }
+  .hidden { display: none !important; }
+  #modeSwitch { display: flex; gap: 3px; background: #000; padding: 3px; border-radius: 12px; }
+  #modeSwitch .btn { min-width: 64px; border: 1px solid transparent; padding: 6px 10px; font-size: 13px; }
+  #hint {
+    position: fixed; left: 50%; transform: translateX(-50%); top: 78px;
+    background: rgba(0,0,0,0.75); padding: 8px 14px; border-radius: 20px; font-size: 13px;
+    z-index: 9; pointer-events: none; opacity: 0; transition: opacity 0.25s; white-space: nowrap;
+  }
+  #hint.show { opacity: 1; }
+  #panel {
+    position: fixed;
+    top: 50%; left: 50%;
+    transform: translate(-50%, -50%);
+    width: min(420px, calc(100vw - 20px));
+    max-height: calc(100dvh - 140px);
+    background: rgba(20,20,22,0.94); backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px);
+    border-radius: 16px; padding: 14px; z-index: 20; overflow-y: auto;
+    border: 1px solid #2a2a2e;
+    box-shadow: 0 20px 60px rgba(0,0,0,0.6);
+  }
+  #panel h3 { margin: 0 0 10px; font-size: 13px; font-weight: 600; color: #888; text-transform: uppercase; letter-spacing: 0.5px; }
+  #panel .row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin-bottom: 10px; }
+  #panel label { font-size: 13px; min-width: 70px; color: #bbb; }
+  #panel input[type=color] { width: 44px; height: 36px; padding: 0; border: 1px solid #333; background: transparent; border-radius: 8px; }
+  #panel input[type=range] { flex: 1; min-width: 100px; accent-color: #06f; }
+  #panel .preview { width: 56px; height: 40px; border: 1px solid #333; border-radius: 6px; background: #000 center/cover; }
+  #fileInput { display: none; }
+  .hint-box { position: fixed; left: 8px; right: 8px; bottom: 78px; background: rgba(0,0,0,0.7); padding: 10px 14px; border-radius: 12px; z-index: 9; font-size: 13px; text-align: center; }
+</style>
+</head>
+<body>
+
+<canvas id="stage"></canvas>
+
+<div id="topbar" class="bar">
+  <span class="drag-handle" title="Drag to move">⋮⋮</span>
+  <div id="modeSwitch">
+    <button class="btn active" data-mode="edit">Map</button>
+    <button class="btn" data-mode="play">Play</button>
+    <button class="btn" data-mode="project">Project</button>
+  </div>
+  <button class="btn" id="micBtn" title="Audio reactive">🎤</button>
+  <button class="btn" id="calibBtn" title="Calibrate">🎯</button>
+  <button class="btn" id="seqBtn" title="Sequencer">🎬</button>
+  <button class="btn" id="blackoutBtn" title="Blackout">◼</button>
+  <button class="btn" id="fullscreenBtn" title="Fullscreen">⛶</button>
+  <button class="btn" id="saveBtn" title="Presets">💾</button>
+</div>
+
+<div id="hint"></div>
+
+<div id="panel" class="hidden"></div>
+
+<div id="bottombar" class="bar">
+  <span class="drag-handle" title="Drag to move">⋯</span>
+  <div id="editTools">
+    <button class="btn tool active" data-tool="select" title="Select">👆</button>
+    <button class="btn tool" data-tool="rect" title="Rectangle">▭</button>
+    <button class="btn tool" data-tool="circle" title="Circle">◯</button>
+    <button class="btn tool" data-tool="poly" title="Polygon">⬡</button>
+    <button class="btn" id="propsBtn" title="Properties">🎨</button>
+    <button class="btn danger" id="deleteBtn" title="Delete">🗑</button>
+    <button class="btn ghost" id="clearAllBtn" title="Clear all">🧹</button>
+  </div>
+  <div id="playTools" class="hidden">
+    <button class="btn preset active" data-preset="pit">⚽ Pit</button>
+    <button class="btn preset" data-preset="rain">🌧 Rain</button>
+    <button class="btn preset" data-preset="float">🌌 Float</button>
+    <button class="btn preset" data-preset="still">🖼 Still</button>
+    <button class="btn active" id="gravityBtn" title="Gravity">⬇</button>
+    <button class="btn active" id="floorBtn" title="Floor">▁</button>
+    <button class="btn" id="spawnRainBtn" title="Rain">🌧</button>
+    <button class="btn" id="shakeBtn" title="Shake">💥</button>
+    <button class="btn ghost" id="clearBallsBtn" title="Clear balls">✕</button>
+  </div>
+</div>
+
+<input type="file" id="fileInput" accept="image/*,video/*">
+<input type="file" id="cameraInput" accept="image/*" capture="environment" style="display:none">
+<input type="file" id="imageInput" accept="image/*" style="display:none">
+
+<script src="https://cdn.jsdelivr.net/npm/matter-js@0.20.0/build/matter.min.js"></script>
+<script>
+"use strict";
+
+// ========== Globals & Setup ==========
+const canvas = document.getElementById('stage');
+const ctx = canvas.getContext('2d');
+const hintEl = document.getElementById('hint');
+const panelEl = document.getElementById('panel');
+const fileInput = document.getElementById('fileInput');
+
+const state = {
+  shapes: [],
+  selectedId: null,
+  mode: 'edit',
+  tool: 'select',
+  gravity: true,
+  floor: true,
+  blackout: false,
+  calibration: {
+    H: null, Hinv: null, applyWarp: false,
+    photoW: 0, photoH: 0, fiducialPts: null,
+    capturing: null, // null | 'fiducials' | 'white'
+    lastPhoto: null, // {dataUrl, width, height}
+  },
+  polyInProgress: null,
+  dragging: null,
+  rainActive: false,
+  paused: false,
+  preset: 'pit',
+};
+
+// Physics
+let engine = null, world = null;
+const bodyMap = new Map(); // shapeId -> body
+const balls = [];
+const MAX_BALLS = 250;
+
+// ========== Canvas sizing ==========
+let _w = 0, _h = 0;
+function resize() {
+  const rect = canvas.getBoundingClientRect();
+  const dpr = window.devicePixelRatio || 1;
+  _w = Math.max(1, Math.round(rect.width));
+  _h = Math.max(1, Math.round(rect.height));
+  canvas.width = _w * dpr;
+  canvas.height = _h * dpr;
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  if (engine) rebuildAllBodies();
+}
+function W() { return _w; }
+function H() { return _h; }
+
+window.addEventListener('resize', resize);
+window.addEventListener('orientationchange', () => setTimeout(resize, 120));
+if (window.visualViewport) {
+  window.visualViewport.addEventListener('resize', resize);
+  window.visualViewport.addEventListener('scroll', resize);
+}
+resize();
+
+// ========== Utils ==========
+const uid = () => Math.random().toString(36).slice(2, 10);
+const toPx = p => ({ x: p.x * W(), y: p.y * H() });
+const toNorm = p => ({ x: p.x / W(), y: p.y / H() });
+const dist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
+
+function showHint(txt, ms = 2200) {
+  hintEl.textContent = txt; hintEl.classList.add('show');
+  clearTimeout(showHint._t);
+  showHint._t = setTimeout(() => hintEl.classList.remove('show'), ms);
+}
+
+function rot(p, c, a) {
+  const dx = p.x - c.x, dy = p.y - c.y;
+  const cs = Math.cos(a), sn = Math.sin(a);
+  return { x: c.x + dx*cs - dy*sn, y: c.y + dx*sn + dy*cs };
+}
+
+function pointInPoly(pt, verts) {
+  let inside = false;
+  for (let i = 0, j = verts.length - 1; i < verts.length; j = i++) {
+    const xi = verts[i].x, yi = verts[i].y, xj = verts[j].x, yj = verts[j].y;
+    const intersect = ((yi > pt.y) !== (yj > pt.y)) && (pt.x < (xj - xi) * (pt.y - yi) / (yj - yi) + xi);
+    if (intersect) inside = !inside;
+  }
+  return inside;
+}
+
+// ========== IndexedDB media store ==========
+const IDB_NAME = 'surfabeam', IDB_STORE = 'media';
+let _dbP = null;
+function idbOpen() {
+  if (_dbP) return _dbP;
+  _dbP = new Promise((resolve, reject) => {
+    const req = indexedDB.open(IDB_NAME, 1);
+    req.onupgradeneeded = () => req.result.createObjectStore(IDB_STORE);
+    req.onsuccess = () => resolve(req.result);
+    req.onerror = () => reject(req.error);
+  });
+  return _dbP;
+}
+async function idbPut(key, blob) {
+  const db = await idbOpen();
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction(IDB_STORE, 'readwrite');
+    tx.objectStore(IDB_STORE).put(blob, key);
+    tx.oncomplete = () => resolve();
+    tx.onerror = () => reject(tx.error);
+  });
+}
+async function idbGet(key) {
+  const db = await idbOpen();
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction(IDB_STORE, 'readonly');
+    const req = tx.objectStore(IDB_STORE).get(key);
+    req.onsuccess = () => resolve(req.result);
+    req.onerror = () => reject(req.error);
+  });
+}
+
+// ========== Shape model ==========
+function createShape(type, pts) {
+  return {
+    id: uid(), type, points: pts, rotation: 0,
+    fill: randomNeon(), stroke: '#00ffff', showOutline: false,
+    media: null, collider: true, restitution: 0.65, friction: 0.2,
+  };
+}
+function randomNeon() {
+  const neons = ['#ff2d95','#00ffd5','#ffd500','#8a2be2','#ff6a00','#39ff14','#ff073a','#00aaff'];
+  return neons[Math.floor(Math.random() * neons.length)];
+}
+function newRect(cx, cy, s = 0.14) {
+  return createShape('rect', [
+    { x: cx - s/2, y: cy - s*0.6 }, { x: cx + s/2, y: cy - s*0.6 },
+    { x: cx + s/2, y: cy + s*0.6 }, { x: cx - s/2, y: cy + s*0.6 },
+  ]);
+}
+function newCircle(cx, cy, r = 0.08) {
+  return createShape('circle', [{ x: cx, y: cy }, { x: r, y: r }]);
+}
+function selectedShape() { return state.shapes.find(s => s.id === state.selectedId) || null; }
+
+function shapeBounds(shape) {
+  if (shape.type === 'circle') {
+    const c = toPx(shape.points[0]);
+    const r = shape.points[1].x * Math.min(W(), H());
+    return { x: c.x-r, y: c.y-r, w: r*2, h: r*2, cx: c.x, cy: c.y, r };
+  }
+  const pts = shape.points.map(toPx);
+  let minX=Infinity,minY=Infinity,maxX=-Infinity,maxY=-Infinity;
+  for (const p of pts) { if (p.x<minX)minX=p.x; if (p.y<minY)minY=p.y; if (p.x>maxX)maxX=p.x; if (p.y>maxY)maxY=p.y; }
+  return { x:minX, y:minY, w:maxX-minX, h:maxY-minY, cx:(minX+maxX)/2, cy:(minY+maxY)/2 };
+}
+
+function getVerts(shape) {
+  if (shape.type === 'circle') return null;
+  const b = shapeBounds(shape);
+  const c = { x: b.cx, y: b.cy };
+  return shape.points.map(p => rot(toPx(p), c, shape.rotation));
+}
+
+function pointInShape(pt, shape) {
+  if (shape.type === 'circle') {
+    const b = shapeBounds(shape);
+    return dist(pt, { x: b.cx, y: b.cy }) <= b.r;
+  }
+  return pointInPoly(pt, getVerts(shape));
+}
+
+function findShapeAt(pt) {
+  for (let i = state.shapes.length - 1; i >= 0; i--) if (pointInShape(pt, state.shapes[i])) return state.shapes[i];
+  return null;
+}
+
+// ========== Handles ==========
+const HANDLE_R = 12;
+
+function findHandleAt(shape, pt) {
+  if (shape.type === 'circle') {
+    const b = shapeBounds(shape);
+    const rx = { x: b.cx + b.r, y: b.cy };
+    if (dist(pt, rx) < HANDLE_R + 4) return { kind: 'radius' };
+    return null;
+  }
+  const verts = getVerts(shape);
+  for (let i = 0; i < verts.length; i++) {
+    if (dist(pt, verts[i]) < HANDLE_R + 4) return { kind: 'vertex', index: i };
+  }
+  const b = shapeBounds(shape);
+  const rh = rot({ x: b.cx, y: b.cy - (b.h/2 + 32) }, { x: b.cx, y: b.cy }, shape.rotation);
+  if (dist(pt, rh) < HANDLE_R + 6) return { kind: 'rotate' };
+  return null;
+}
+
+// ========== Calibration (pure-JS; camera + homography; no libraries) ==========
+const cameraInput = document.getElementById('cameraInput');
+const imageInput = document.getElementById('imageInput');
+const isTouchDevice = (window.matchMedia && window.matchMedia('(pointer: coarse)').matches) || 'ontouchstart' in window || navigator.maxTouchPoints > 0;
+
+function capturePhoto(inputEl) {
+  const el = inputEl || (isTouchDevice ? cameraInput : imageInput);
+  return new Promise((resolve, reject) => {
+    el.onchange = () => {
+      const f = el.files[0];
+      el.value = '';
+      if (!f) return reject(new Error('no file'));
+      const url = URL.createObjectURL(f);
+      const img = new Image();
+      img.onload = () => resolve({ img, url, file: f });
+      img.onerror = () => reject(new Error('image decode failed'));
+      img.src = url;
+    };
+    el.click();
+  });
+}
+
+function photoToCanvas(img) {
+  // Downscale large photos to speed up OpenCV while preserving aspect.
+  const maxDim = 1280;
+  const s = Math.min(1, maxDim / Math.max(img.naturalWidth, img.naturalHeight));
+  const w = Math.round(img.naturalWidth * s);
+  const h = Math.round(img.naturalHeight * s);
+  const c = document.createElement('canvas');
+  c.width = w; c.height = h;
+  c.getContext('2d').drawImage(img, 0, 0, w, h);
+  return c;
+}
+
+// Apply 3x3 homography (row-major 9) to a point
+function applyH(H, x, y) {
+  const w = H[6]*x + H[7]*y + H[8];
+  return { x: (H[0]*x + H[1]*y + H[2]) / w, y: (H[3]*x + H[4]*y + H[5]) / w };
+}
+
+// Pure-JS rectangle detector: Sobel edges + dilate + connected components.
+// Works well for scenes with distinct dark-on-light (or light-on-dark) objects
+// like picture frames on a wall. Returns photo-px bounding boxes as polygons.
+function detectRectsPureJS(photoCnv) {
+  const ctx = photoCnv.getContext('2d');
+  const w = photoCnv.width, h = photoCnv.height;
+  const rgba = ctx.getImageData(0, 0, w, h).data;
+
+  // 1. Grayscale
+  const gray = new Uint8Array(w * h);
+  for (let i = 0; i < w * h; i++) {
+    const j = i * 4;
+    gray[i] = (rgba[j] * 0.299 + rgba[j+1] * 0.587 + rgba[j+2] * 0.114) | 0;
+  }
+
+  // 2. Sobel gradient magnitude
+  const edges = new Uint8Array(w * h);
+  let edgeSum = 0;
+  for (let y = 1; y < h - 1; y++) {
+    for (let x = 1; x < w - 1; x++) {
+      const i = y * w + x;
+      const gx = -gray[i-w-1] - 2*gray[i-1] - gray[i+w-1]
+               +  gray[i-w+1] + 2*gray[i+1] + gray[i+w+1];
+      const gy = -gray[i-w-1] - 2*gray[i-w] - gray[i-w+1]
+               +  gray[i+w-1] + 2*gray[i+w] + gray[i+w+1];
+      const m = Math.min(255, Math.sqrt(gx*gx + gy*gy) | 0);
+      edges[i] = m;
+      edgeSum += m;
+    }
+  }
+
+  // 3. Threshold (2× mean — picks out strong edges only)
+  const meanEdge = edgeSum / (w * h);
+  const thr = Math.max(30, meanEdge * 2.0);
+  const bin = new Uint8Array(w * h);
+  for (let i = 0; i < w * h; i++) bin[i] = edges[i] > thr ? 1 : 0;
+
+  // 4. Dilate 3×3 twice — closes gaps in the frame outlines so each frame
+  //    becomes one connected blob. Two iterations bridges ~3–4px gaps.
+  let src = bin, dst = new Uint8Array(w * h);
+  for (let pass = 0; pass < 2; pass++) {
+    dst.fill(0);
+    for (let y = 1; y < h - 1; y++) {
+      for (let x = 1; x < w - 1; x++) {
+        const i = y * w + x;
+        if (src[i] || src[i-1] || src[i+1] || src[i-w] || src[i+w]
+            || src[i-w-1] || src[i-w+1] || src[i+w-1] || src[i+w+1]) {
+          dst[i] = 1;
+        }
+      }
+    }
+    [src, dst] = [dst, src];
+  }
+  const dilated = src;
+
+  // 5. Connected components (8-connectivity, iterative flood fill)
+  const labels = new Int32Array(w * h);
+  const stack = [];
+  const rects = [];
+  let lbl = 0;
+  for (let y = 0; y < h; y++) {
+    for (let x = 0; x < w; x++) {
+      const i0 = y * w + x;
+      if (!dilated[i0] || labels[i0]) continue;
+      lbl++;
+      labels[i0] = lbl;
+      stack.length = 0;
+      stack.push(i0);
+      let minX = x, minY = y, maxX = x, maxY = y, count = 0;
+      while (stack.length) {
+        const idx = stack.pop();
+        const py = (idx / w) | 0, px = idx - py * w;
+        if (px < minX) minX = px; if (px > maxX) maxX = px;
+        if (py < minY) minY = py; if (py > maxY) maxY = py;
+        count++;
+        for (let dy = -1; dy <= 1; dy++) {
+          const ny = py + dy;
+          if (ny < 0 || ny >= h) continue;
+          const base = ny * w;
+          for (let dx = -1; dx <= 1; dx++) {
+            const nx = px + dx;
+            if (nx < 0 || nx >= w) continue;
+            const ni = base + nx;
+            if (dilated[ni] && !labels[ni]) { labels[ni] = lbl; stack.push(ni); }
+          }
+        }
+      }
+      const bw = maxX - minX + 1, bh = maxY - minY + 1;
+      rects.push({ minX, minY, maxX, maxY, bw, bh, count });
+    }
+  }
+
+  // 6. Filter: size and aspect ratio. Sort by area desc.
+  const total = w * h;
+  const minA = total * 0.003, maxA = total * 0.35;
+  const good = rects.filter(r => {
+    const area = r.bw * r.bh;
+    if (area < minA || area > maxA) return false;
+    const ratio = r.bw / r.bh;
+    if (ratio < 0.15 || ratio > 7) return false;
+    return true;
+  }).sort((a, b) => b.bw*b.bh - a.bw*a.bh);
+
+  // 7. Deduplicate: drop rects that are mostly contained in a larger one
+  const keep = [];
+  for (const r of good) {
+    let dup = false;
+    for (const k of keep) {
+      const ox = Math.max(0, Math.min(r.maxX, k.maxX) - Math.max(r.minX, k.minX));
+      const oy = Math.max(0, Math.min(r.maxY, k.maxY) - Math.max(r.minY, k.minY));
+      const inter = ox * oy;
+      const rArea = r.bw * r.bh;
+      if (inter / rArea > 0.7) { dup = true; break; }
+    }
+    if (!dup) keep.push(r);
+  }
+
+  return keep.map(r => ({
+    pts: [
+      { x: r.minX, y: r.minY },
+      { x: r.maxX, y: r.minY },
+      { x: r.maxX, y: r.maxY },
+      { x: r.minX, y: r.maxY },
+    ],
+    cx: (r.minX + r.maxX) / 2,
+    cy: (r.minY + r.maxY) / 2,
+  }));
+}
+
+// Pure-JS fiducial color detection — scans the photo canvas for each of the
+// four known fiducial colors, returns the centroid of the largest cluster.
+// Fast (runs in <200ms on a 1280px photo) and needs no libraries.
+function detectFiducialsPureJS(photoCnv) {
+  const ctx = photoCnv.getContext('2d');
+  const { width: w, height: h } = photoCnv;
+  const data = ctx.getImageData(0, 0, w, h).data;
+  // Each test operates on r/g/b (0..255). Loose bounds to tolerate projector
+  // brightness. We subsample every 2px to stay fast on huge photos.
+  const defs = [
+    { name: 'red',    test: (r,g,b) => r > 150 && g < 120 && b < 120 && r > g + 40 && r > b + 40 },
+    { name: 'green',  test: (r,g,b) => g > 130 && r < 150 && b < 150 && g > r + 30 && g > b + 20 },
+    { name: 'blue',   test: (r,g,b) => b > 150 && r < 140 && b > g + 20 && b > r + 40 },
+    { name: 'yellow', test: (r,g,b) => r > 180 && g > 150 && b < 140 && Math.abs(r - g) < 90 && r > b + 50 },
+  ];
+  const out = {};
+  for (const d of defs) {
+    let sx = 0, sy = 0, n = 0;
+    for (let y = 0; y < h; y += 2) {
+      const row = y * w * 4;
+      for (let x = 0; x < w; x += 2) {
+        const i = row + x * 4;
+        if (d.test(data[i], data[i+1], data[i+2])) { sx += x; sy += y; n++; }
+      }
+    }
+    out[d.name] = n > 80 ? { x: sx / n, y: sy / n } : null;
+  }
+  return out;
+}
+
+// Compute 3x3 homography mapping src -> dst, solving 8 linear equations.
+function computeHomographyJS(src, dst) {
+  // Build Ax = b system, where x is the 8 unknowns (h22 = 1 fixed)
+  const A = [], b = [];
+  for (let i = 0; i < 4; i++) {
+    const { x, y } = src[i], { x: u, y: v } = dst[i];
+    A.push([x, y, 1, 0, 0, 0, -u*x, -u*y]); b.push(u);
+    A.push([0, 0, 0, x, y, 1, -v*x, -v*y]); b.push(v);
+  }
+  // Solve using Gaussian elimination
+  const n = 8;
+  const aug = A.map((row, i) => row.concat([b[i]]));
+  for (let col = 0; col < n; col++) {
+    // partial pivot
+    let pivot = col;
+    for (let r = col + 1; r < n; r++) if (Math.abs(aug[r][col]) > Math.abs(aug[pivot][col])) pivot = r;
+    if (Math.abs(aug[pivot][col]) < 1e-10) return null;
+    [aug[col], aug[pivot]] = [aug[pivot], aug[col]];
+    for (let r = 0; r < n; r++) {
+      if (r === col) continue;
+      const f = aug[r][col] / aug[col][col];
+      for (let c = col; c <= n; c++) aug[r][c] -= f * aug[col][c];
+    }
+  }
+  const h = new Array(9);
+  for (let i = 0; i < n; i++) h[i] = aug[i][n] / aug[i][i];
+  h[8] = 1;
+  return h;
+}
+
+function invert3x3(m) {
+  const [a,b,c,d,e,f,g,h,i] = m;
+  const det = a*(e*i - f*h) - b*(d*i - f*g) + c*(d*h - e*g);
+  if (Math.abs(det) < 1e-10) return null;
+  const inv = [
+    (e*i - f*h), -(b*i - c*h), (b*f - c*e),
+   -(d*i - f*g),  (a*i - c*g), -(a*f - c*d),
+    (d*h - e*g), -(a*h - b*g), (a*e - b*d),
+  ].map(v => v / det);
+  return inv;
+}
+
+function applyCanvasWarp() {
+  const cal = state.calibration;
+  if (!cal.applyWarp || !cal.H) {
+    canvas.style.transform = '';
+    canvas.style.transformOrigin = '';
+    return;
+  }
+  // To pre-warp the canvas so that projection looks rectangular, we apply a
+  // transform that maps canvas rectangle -> the quad corresponding to the
+  // fiducials (in canvas-viewport coords). We computed H mapping canvas-px
+  // to photo-px; we build a new mapping from canvas-viewport square to the
+  // detected fiducial quad (in canvas-viewport coords), i.e. map the 4 ideal
+  // corners of the canvas to where the projector would need them to be.
+  // Since the detected quad is in photo space, scale it back into canvas
+  // viewport space by photoW/photoH ratio to canvas viewport.
+  const fp = cal.fiducialPts; // [TL,TR,BR,BL] in photo coords
+  if (!fp || fp.length !== 4) { canvas.style.transform = ''; return; }
+  const sx = W() / cal.photoW, sy = H() / cal.photoH;
+  const dst = fp.map(p => ({ x: p.x * sx, y: p.y * sy }));
+  const src = [
+    { x: 0, y: 0 }, { x: W(), y: 0 },
+    { x: W(), y: H() }, { x: 0, y: H() },
+  ];
+  // Map canvas rectangle -> desired destination quad (pre-warp)
+  const Hcss = computeHomographyJS(src, dst);
+  if (!Hcss) { canvas.style.transform = ''; return; }
+  // Build CSS matrix3d from 3x3: col-major 4x4 with z-column identity and
+  // perspective components in w-column.
+  const h = Hcss;
+  canvas.style.transformOrigin = '0 0';
+  canvas.style.transform =
+    `matrix3d(${h[0]},${h[3]},0,${h[6]}, ${h[1]},${h[4]},0,${h[7]}, 0,0,1,0, ${h[2]},${h[5]},0,${h[8]})`;
+}
+
+function saveCalibration() {
+  const cal = state.calibration;
+  const payload = cal.H ? {
+    H: cal.H, Hinv: cal.Hinv, applyWarp: cal.applyWarp,
+    photoW: cal.photoW, photoH: cal.photoH, fiducialPts: cal.fiducialPts,
+  } : null;
+  if (payload) localStorage.setItem('surfa.calibration', JSON.stringify(payload));
+  else localStorage.removeItem('surfa.calibration');
+}
+function loadCalibration() {
+  try {
+    const raw = localStorage.getItem('surfa.calibration');
+    if (!raw) return;
+    const p = JSON.parse(raw);
+    Object.assign(state.calibration, p);
+  } catch(_){}
+}
+function clearCalibration() {
+  Object.assign(state.calibration, { H: null, Hinv: null, applyWarp: false, fiducialPts: null, photoW: 0, photoH: 0, lastPhoto: null, capturing: null });
+  applyCanvasWarp();
+  saveCalibration();
+  document.getElementById('calibBtn').classList.remove('active');
+}
+
+// ========== Sequencer / Transitions / Blackout ==========
+const snapCanvas = document.createElement('canvas');
+const snapCtx = snapCanvas.getContext('2d');
+const transition = { active: false, startTime: 0, duration: 700 };
+const autopilot = { enabled: false, interval: 5000, timer: null, index: 0 };
+
+function startTransition() {
+  if (canvas.width === 0) return;
+  snapCanvas.width = canvas.width;
+  snapCanvas.height = canvas.height;
+  try { snapCtx.drawImage(canvas, 0, 0); } catch(_){ return; }
+  transition.active = true;
+  transition.startTime = performance.now();
+}
+function getSequence() {
+  try { return JSON.parse(localStorage.getItem('surfa.sequence') || 'null') || Object.keys(getPresets()); }
+  catch(_) { return Object.keys(getPresets()); }
+}
+function setSequence(arr) { localStorage.setItem('surfa.sequence', JSON.stringify(arr)); }
+function nextInSequence(dir = 1) {
+  const seq = getSequence();
+  if (!seq.length) return;
+  autopilot.index = ((autopilot.index + dir) % seq.length + seq.length) % seq.length;
+  loadPreset(seq[autopilot.index]);
+}
+function startAutopilot() {
+  stopAutopilot();
+  autopilot.enabled = true;
+  document.getElementById('seqBtn').classList.add('active');
+  autopilot.timer = setInterval(() => nextInSequence(1), autopilot.interval);
+}
+function stopAutopilot() {
+  autopilot.enabled = false;
+  document.getElementById('seqBtn').classList.remove('active');
+  if (autopilot.timer) clearInterval(autopilot.timer);
+  autopilot.timer = null;
+}
+function toggleBlackout() {
+  state.blackout = !state.blackout;
+  document.getElementById('blackoutBtn').classList.toggle('active', state.blackout);
+}
+
+// ========== Audio reactivity ==========
+const audio = {
+  enabled: false, stream: null, ctx: null, analyser: null, data: null,
+  level: 0, bass: 0, mid: 0, treble: 0, beat: false,
+  _beatAvg: 0, _beatLast: 0,
+};
+async function enableAudio() {
+  if (audio.enabled) return;
+  try {
+    const stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false } });
+    const AC = window.AudioContext || window.webkitAudioContext;
+    audio.ctx = new AC();
+    if (audio.ctx.state === 'suspended') await audio.ctx.resume();
+    const src = audio.ctx.createMediaStreamSource(stream);
+    audio.analyser = audio.ctx.createAnalyser();
+    audio.analyser.fftSize = 512;
+    audio.analyser.smoothingTimeConstant = 0.7;
+    src.connect(audio.analyser);
+    audio.data = new Uint8Array(audio.analyser.frequencyBinCount);
+    audio.stream = stream;
+    audio.enabled = true;
+    document.getElementById('micBtn').classList.add('active');
+    showHint('Mic on — shapes react to audio');
+  } catch(e) { showHint('Mic access denied'); }
+}
+function disableAudio() {
+  if (!audio.enabled) return;
+  try { audio.stream.getTracks().forEach(t => t.stop()); } catch(_){}
+  try { audio.ctx.close(); } catch(_){}
+  audio.enabled = false;
+  audio.level = audio.bass = audio.mid = audio.treble = 0;
+  audio.beat = false;
+  document.getElementById('micBtn').classList.remove('active');
+}
+function sampleAudio() {
+  if (!audio.enabled || !audio.analyser) { audio.beat = false; return; }
+  audio.analyser.getByteFrequencyData(audio.data);
+  const n = audio.data.length;
+  const bassEnd = Math.max(1, Math.floor(n * 0.08));
+  const midEnd = Math.max(bassEnd + 1, Math.floor(n * 0.4));
+  let bs = 0, ms = 0, ts = 0;
+  for (let i = 0; i < bassEnd; i++) bs += audio.data[i];
+  for (let i = bassEnd; i < midEnd; i++) ms += audio.data[i];
+  for (let i = midEnd; i < n; i++) ts += audio.data[i];
+  audio.bass = (bs / bassEnd) / 255;
+  audio.mid = (ms / (midEnd - bassEnd)) / 255;
+  audio.treble = (ts / (n - midEnd)) / 255;
+  audio.level = (audio.bass + audio.mid + audio.treble) / 3;
+  audio._beatAvg = audio._beatAvg * 0.94 + audio.bass * 0.06;
+  const now = performance.now();
+  audio.beat = audio.bass > Math.max(audio._beatAvg * 1.5, 0.32) && (now - audio._beatLast > 180);
+  if (audio.beat) audio._beatLast = now;
+}
+
+// ========== Generative effects ==========
+const EFFECTS = ['stripes','plasma','checker','sweep','strobe'];
+const MATERIALS = ['metal','chrome','gold','glass','wood'];
+function hsl(h, s = 85, l = 55) { return `hsl(${((h%360)+360)%360}, ${s}%, ${l}%)`; }
+
+function drawMaterial(shape, b, t, kind) {
+  const speed = 0.4 + (audio.enabled ? audio.level * 1.5 : 0);
+  const angle = t * speed;
+  const lx = b.cx + Math.cos(angle) * b.w * 0.5;
+  const ly = b.cy + Math.sin(angle * 1.1) * b.h * 0.5;
+  const bleed = 6;
+  const X = b.cx - b.w, Y = b.cy - b.h, Ww = b.w * 2, Hh = b.h * 2;
+
+  if (kind === 'metal') {
+    const g = ctx.createLinearGradient(b.x, b.y, b.x, b.y + b.h);
+    g.addColorStop(0, '#2c3035'); g.addColorStop(0.5, '#8c949c'); g.addColorStop(1, '#3a3f44');
+    ctx.fillStyle = g; ctx.fillRect(X, Y, Ww, Hh);
+    // brushed lines
+    ctx.save(); ctx.globalAlpha = 0.1; ctx.strokeStyle = '#fff'; ctx.lineWidth = 0.6;
+    for (let y = b.y; y < b.y + b.h; y += 2) {
+      ctx.beginPath(); ctx.moveTo(b.x, y); ctx.lineTo(b.x + b.w, y); ctx.stroke();
+    }
+    ctx.restore();
+    const r = Math.max(b.w, b.h);
+    const sp = ctx.createRadialGradient(lx, ly, 0, lx, ly, r * 0.5);
+    sp.addColorStop(0, 'rgba(255,255,255,0.55)');
+    sp.addColorStop(0.35, 'rgba(255,255,255,0.1)');
+    sp.addColorStop(1, 'rgba(0,0,0,0)');
+    ctx.fillStyle = sp; ctx.fillRect(X, Y, Ww, Hh);
+  } else if (kind === 'chrome') {
+    const g = ctx.createLinearGradient(b.x, b.y, b.x, b.y + b.h);
+    g.addColorStop(0, '#7a8691'); g.addColorStop(0.15, '#e8edf2');
+    g.addColorStop(0.35, '#384048'); g.addColorStop(0.5, '#8f98a3');
+    g.addColorStop(0.7, '#1a1e22'); g.addColorStop(0.85, '#d0d6de');
+    g.addColorStop(1, '#4a5259');
+    ctx.fillStyle = g; ctx.fillRect(X, Y, Ww, Hh);
+    const r = Math.max(b.w, b.h);
+    const sp = ctx.createRadialGradient(lx, ly, 0, lx, ly, r * 0.4);
+    sp.addColorStop(0, 'rgba(255,255,255,0.95)');
+    sp.addColorStop(0.25, 'rgba(255,255,255,0.2)');
+    sp.addColorStop(1, 'rgba(0,0,0,0)');
+    ctx.fillStyle = sp; ctx.fillRect(X, Y, Ww, Hh);
+  } else if (kind === 'gold') {
+    const g = ctx.createLinearGradient(b.x, b.y, b.x, b.y + b.h);
+    g.addColorStop(0, '#6c4a10'); g.addColorStop(0.4, '#f0c24a');
+    g.addColorStop(0.7, '#c98c1f'); g.addColorStop(1, '#4e330a');
+    ctx.fillStyle = g; ctx.fillRect(X, Y, Ww, Hh);
+    const r = Math.max(b.w, b.h);
+    const sp = ctx.createRadialGradient(lx, ly, 0, lx, ly, r * 0.55);
+    sp.addColorStop(0, 'rgba(255,245,190,0.85)');
+    sp.addColorStop(0.3, 'rgba(255,210,120,0.25)');
+    sp.addColorStop(1, 'rgba(0,0,0,0)');
+    ctx.fillStyle = sp; ctx.fillRect(X, Y, Ww, Hh);
+  } else if (kind === 'glass') {
+    // Dark blue-tinted base (hint of tint)
+    ctx.fillStyle = 'rgba(40,70,110,0.35)'; ctx.fillRect(X, Y, Ww, Hh);
+    // Two specular highlights for 3D feel
+    const r = Math.max(b.w, b.h);
+    const sp1 = ctx.createRadialGradient(lx, ly, 0, lx, ly, r * 0.55);
+    sp1.addColorStop(0, 'rgba(255,255,255,0.95)');
+    sp1.addColorStop(0.15, 'rgba(220,240,255,0.4)');
+    sp1.addColorStop(0.45, 'rgba(150,200,255,0.08)');
+    sp1.addColorStop(1, 'rgba(0,0,0,0)');
+    ctx.fillStyle = sp1; ctx.fillRect(X, Y, Ww, Hh);
+    const lx2 = b.cx - Math.cos(angle * 0.7) * b.w * 0.3;
+    const ly2 = b.cy - Math.sin(angle * 0.9) * b.h * 0.3;
+    const sp2 = ctx.createRadialGradient(lx2, ly2, 0, lx2, ly2, r * 0.3);
+    sp2.addColorStop(0, 'rgba(255,255,255,0.5)');
+    sp2.addColorStop(1, 'rgba(0,0,0,0)');
+    ctx.fillStyle = sp2; ctx.fillRect(X, Y, Ww, Hh);
+    // Bright rim
+    ctx.save(); ctx.strokeStyle = 'rgba(210,235,255,0.9)'; ctx.lineWidth = 2.5; ctx.stroke(); ctx.restore();
+  } else if (kind === 'wood') {
+    const g = ctx.createLinearGradient(b.x, b.y, b.x + b.w, b.y);
+    g.addColorStop(0, '#5a3214'); g.addColorStop(0.5, '#8f5826'); g.addColorStop(1, '#6c3e1a');
+    ctx.fillStyle = g; ctx.fillRect(X, Y, Ww, Hh);
+    const seed = (shape.id.charCodeAt(0) + shape.id.charCodeAt(1 % shape.id.length)) * 13;
+    for (let y = b.y; y < b.y + b.h; y += 3) {
+      const n = ((y + seed) * 2654435761 >>> 0) % 100 / 100;
+      const dark = n < 0.35;
+      ctx.strokeStyle = dark ? 'rgba(30,16,4,0.45)' : 'rgba(255,210,160,0.1)';
+      ctx.lineWidth = dark ? 1.3 : 0.7;
+      ctx.beginPath();
+      ctx.moveTo(b.x, y);
+      for (let x = b.x; x < b.x + b.w; x += 8) {
+        const wobble = Math.sin((x + y * 0.4) * 0.04 + seed * 0.01) * (2 + n * 4);
+        ctx.lineTo(x, y + wobble);
+      }
+      ctx.stroke();
+    }
+    // subtle sheen from moving light
+    const r = Math.max(b.w, b.h);
+    const sp = ctx.createRadialGradient(lx, ly, 0, lx, ly, r * 0.45);
+    sp.addColorStop(0, 'rgba(255,220,170,0.18)');
+    sp.addColorStop(1, 'rgba(0,0,0,0)');
+    ctx.fillStyle = sp; ctx.fillRect(X, Y, Ww, Hh);
+  }
+  if (audio.enabled && audio.beat) {
+    ctx.fillStyle = 'rgba(255,255,255,0.22)';
+    ctx.fillRect(X, Y, Ww, Hh);
+  }
+}
+
+function drawGenerative(shape, b, t) {
+  const fx = shape.media.effect;
+  if (MATERIALS.includes(fx)) return drawMaterial(shape, b, t, fx);
+  const speed = 1 + (audio.enabled ? audio.level * 3 : 0);
+  const fillC = shape.fill;
+  if (fx === 'stripes') {
+    ctx.fillStyle = '#000'; ctx.fillRect(b.cx - b.w, b.cy - b.h, b.w*2, b.h*2);
+    ctx.save(); ctx.translate(b.cx, b.cy); ctx.rotate(Math.PI/4);
+    const sw = 22, off = (t * 80 * speed) % (sw * 2);
+    ctx.fillStyle = fillC;
+    const big = Math.max(b.w, b.h) * 2;
+    for (let x = -big + off; x < big; x += sw * 2) ctx.fillRect(x, -big, sw, big * 2);
+    ctx.restore();
+  } else if (fx === 'plasma') {
+    const px = b.cx + Math.sin(t * speed) * b.w / 3;
+    const py = b.cy + Math.cos(t * speed * 1.3) * b.h / 3;
+    const r = Math.max(b.w, b.h);
+    const g = ctx.createRadialGradient(px, py, 0, px, py, r);
+    g.addColorStop(0, hsl(t * 40 * speed));
+    g.addColorStop(0.5, hsl(t * 40 * speed + 120));
+    g.addColorStop(1, hsl(t * 40 * speed + 240, 85, 25));
+    ctx.fillStyle = g; ctx.fillRect(b.cx - b.w, b.cy - b.h, b.w*2, b.h*2);
+  } else if (fx === 'checker') {
+    const s = 24;
+    ctx.fillStyle = '#000'; ctx.fillRect(b.cx - b.w, b.cy - b.h, b.w*2, b.h*2);
+    ctx.fillStyle = fillC;
+    const ox = (t * 60 * speed) % (s * 2);
+    for (let y = b.y - s*2; y < b.y + b.h + s*2; y += s) {
+      const row = Math.floor((y + b.y) / s);
+      for (let x = b.x - s*2 + (row % 2 ? s : 0); x < b.x + b.w + s*2; x += s * 2) {
+        ctx.fillRect(x + ox, y, s, s);
+      }
+    }
+  } else if (fx === 'sweep') {
+    const g = ctx.createLinearGradient(b.x, b.y, b.x + b.w, b.y + b.h);
+    const base = t * 50 * speed;
+    for (let i = 0; i <= 1; i += 0.1) g.addColorStop(i, hsl(base + i * 360));
+    ctx.fillStyle = g; ctx.fillRect(b.cx - b.w, b.cy - b.h, b.w*2, b.h*2);
+  } else if (fx === 'strobe') {
+    const hz = 6 * speed + (audio.enabled ? audio.bass * 12 : 0);
+    const phase = Math.floor(t * hz) % 2;
+    ctx.fillStyle = phase ? fillC : '#000';
+    ctx.fillRect(b.cx - b.w, b.cy - b.h, b.w*2, b.h*2);
+  }
+  if (audio.enabled && audio.beat) {
+    ctx.fillStyle = 'rgba(255,255,255,0.3)';
+    ctx.fillRect(b.cx - b.w, b.cy - b.h, b.w*2, b.h*2);
+  }
+}
+
+// ========== Physics ==========
+function initPhysics() {
+  if (engine) return;
+  engine = Matter.Engine.create();
+  world = engine.world;
+  engine.gravity.y = state.gravity ? 1 : 0;
+  engine.gravity.x = 0;
+  buildWalls();
+  for (const s of state.shapes) addBody(s);
+}
+
+function buildWalls() {
+  if (engine._walls) for (const w of engine._walls) Matter.Composite.remove(world, w);
+  const w = W(), h = H(), t = 200;
+  const walls = [
+    Matter.Bodies.rectangle(-t/2, h/2, t, h*4, { isStatic: true, label: 'wall' }),
+    Matter.Bodies.rectangle(w + t/2, h/2, t, h*4, { isStatic: true, label: 'wall' }),
+  ];
+  if (state.floor) walls.push(Matter.Bodies.rectangle(w/2, h + t/2, w*2, t, { isStatic: true, label: 'floor' }));
+  Matter.Composite.add(world, walls);
+  engine._walls = walls;
+}
+
+function addBody(shape) {
+  if (!engine || !shape.collider) return;
+  removeBody(shape.id);
+  let body;
+  try {
+    if (shape.type === 'circle') {
+      const b = shapeBounds(shape);
+      body = Matter.Bodies.circle(b.cx, b.cy, b.r, { isStatic: true, restitution: shape.restitution, friction: shape.friction, label: 'shape' });
+    } else {
+      const verts = getVerts(shape);
+      const b = shapeBounds(shape);
+      body = Matter.Bodies.fromVertices(b.cx, b.cy, [verts], { isStatic: true, restitution: shape.restitution, friction: shape.friction, label: 'shape' }, true);
+      if (!body) return;
+    }
+    Matter.Composite.add(world, body);
+    bodyMap.set(shape.id, body);
+  } catch (e) { console.warn('body fail', e); }
+}
+function removeBody(id) {
+  const b = bodyMap.get(id);
+  if (b && world) Matter.Composite.remove(world, b);
+  bodyMap.delete(id);
+}
+function rebuildAllBodies() {
+  if (!engine) return;
+  for (const [, b] of bodyMap) Matter.Composite.remove(world, b);
+  bodyMap.clear();
+  buildWalls();
+  for (const s of state.shapes) addBody(s);
+}
+
+function spawnBall(x, y, r = 12 + Math.random()*16) {
+  if (!engine) return;
+  if (balls.length >= MAX_BALLS) {
+    const old = balls.shift();
+    Matter.Composite.remove(world, old.body);
+  }
+  const body = Matter.Bodies.circle(x, y, r, { restitution: 0.7, friction: 0.05, density: 0.002 });
+  Matter.Body.setVelocity(body, { x: (Math.random()-0.5)*3, y: Math.random()*2 });
+  Matter.Composite.add(world, body);
+  balls.push({ body, r, color: randomNeon() });
+}
+function clearBalls() {
+  for (const b of balls) Matter.Composite.remove(world, b.body);
+  balls.length = 0;
+}
+
+// ========== Rendering ==========
+function render() {
+  ctx.clearRect(0, 0, W(), H());
+  const editing = state.mode === 'edit';
+  const projecting = state.mode === 'project';
+
+  // background grid in edit mode
+  if (editing) drawGrid();
+
+  // shapes
+  for (const s of state.shapes) drawShape(s, { edit: editing, selected: s.id === state.selectedId, projection: projecting });
+
+  // balls
+  if (state.mode === 'play' || state.mode === 'project') {
+    for (const b of balls) {
+      ctx.beginPath();
+      ctx.arc(b.body.position.x, b.body.position.y, b.r, 0, Math.PI*2);
+      ctx.fillStyle = b.color;
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(255,255,255,0.6)';
+      ctx.lineWidth = 1.5;
+      ctx.stroke();
+    }
+  }
+
+  // poly in progress
+  if (editing && state.polyInProgress) {
+    const pts = state.polyInProgress.map(toPx);
+    ctx.save();
+    ctx.strokeStyle = '#0ff'; ctx.fillStyle = 'rgba(0,255,255,0.15)'; ctx.lineWidth = 2;
+    ctx.setLineDash([6, 4]);
+    ctx.beginPath();
+    pts.forEach((p, i) => i ? ctx.lineTo(p.x, p.y) : ctx.moveTo(p.x, p.y));
+    ctx.stroke();
+    ctx.setLineDash([]);
+    for (const p of pts) { ctx.beginPath(); ctx.arc(p.x, p.y, 7, 0, Math.PI*2); ctx.fillStyle = '#0ff'; ctx.fill(); }
+    ctx.restore();
+  }
+
+  // handles on selected
+  if (editing && state.selectedId) {
+    const s = selectedShape();
+    if (s) drawHandles(s);
+  }
+
+  // Calibration: when capturing fiducials, overlay the 4 corner markers
+  if (state.calibration.capturing === 'fiducials') {
+    drawFiducials();
+  } else if (state.calibration.capturing === 'white') {
+    ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, W(), H());
+  }
+
+  // Blackout (over everything visible but below transition fade-in)
+  if (state.blackout) {
+    ctx.fillStyle = '#000';
+    ctx.fillRect(0, 0, W(), H());
+  }
+
+  // Transition: fade out snapshot of previous frame
+  if (transition.active) {
+    const t = (performance.now() - transition.startTime) / transition.duration;
+    if (t >= 1) { transition.active = false; }
+    else {
+      ctx.save();
+      ctx.globalAlpha = 1 - t;
+      try { ctx.drawImage(snapCanvas, 0, 0, W(), H()); } catch(_){}
+      ctx.restore();
+    }
+  }
+}
+
+function drawGrid() {
+  ctx.save();
+  ctx.strokeStyle = 'rgba(255,255,255,0.04)'; ctx.lineWidth = 1;
+  const step = 40;
+  for (let x = 0; x < W(); x += step) { ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, H()); ctx.stroke(); }
+  for (let y = 0; y < H(); y += step) { ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(W(), y); ctx.stroke(); }
+  ctx.restore();
+}
+
+function pathShape(shape) {
+  ctx.beginPath();
+  if (shape.type === 'circle') {
+    const b = shapeBounds(shape);
+    ctx.arc(b.cx, b.cy, b.r, 0, Math.PI*2);
+  } else {
+    const v = getVerts(shape);
+    v.forEach((p, i) => i ? ctx.lineTo(p.x, p.y) : ctx.moveTo(p.x, p.y));
+    ctx.closePath();
+  }
+}
+
+function drawShape(shape, opts) {
+  ctx.save();
+  pathShape(shape);
+  const hasMedia = shape.media && (shape.media.kind === 'gen' || shape.media.ready);
+  if (hasMedia) {
+    ctx.save(); ctx.clip();
+    const b = shapeBounds(shape);
+    if (shape.media.kind === 'gen') {
+      drawGenerative(shape, b, performance.now() / 1000);
+    } else {
+      const el = shape.media.elem;
+      const sw = el.videoWidth || el.naturalWidth || el.width || 0;
+      const sh = el.videoHeight || el.naturalHeight || el.height || 0;
+      if (sw && sh) {
+        const baseCover = Math.max(b.w / sw, b.h / sh);
+        const userScale = shape.media.scale || 1;
+        const scale = baseCover * userScale;
+        const dw = sw * scale, dh = sh * scale;
+        const ox = (shape.media.offsetX || 0) * b.w;
+        const oy = (shape.media.offsetY || 0) * b.h;
+        try { ctx.drawImage(el, b.cx - dw/2 + ox, b.cy - dh/2 + oy, dw, dh); } catch(e){}
+      } else {
+        ctx.fillStyle = shape.fill; ctx.fill();
+      }
+    }
+    ctx.restore();
+  } else if (!opts.projection) {
+    ctx.fillStyle = shape.fill;
+    ctx.globalAlpha = opts.edit ? 0.85 : 1;
+    ctx.fill();
+    ctx.globalAlpha = 1;
+  }
+
+  // Outline
+  if (opts.edit) {
+    ctx.strokeStyle = opts.selected ? '#ffffff' : shape.stroke;
+    ctx.lineWidth = opts.selected ? 3 : 1.8;
+    ctx.stroke();
+  } else if (shape.showOutline) {
+    ctx.strokeStyle = shape.stroke; ctx.lineWidth = 1.5; ctx.stroke();
+  }
+  ctx.restore();
+}
+
+function drawFiducials() {
+  // Fill black background for max contrast
+  ctx.fillStyle = '#000'; ctx.fillRect(0, 0, W(), H());
+  const w = W(), h = H();
+  const size = Math.min(w, h) * 0.18;
+  const inset = size * 0.15;
+  // Order: TL=red, TR=green, BR=blue, BL=yellow
+  const tiles = [
+    { x: inset, y: inset, color: '#ff2020', dot: '#fff' },
+    { x: w - inset - size, y: inset, color: '#20d840', dot: '#000' },
+    { x: w - inset - size, y: h - inset - size, color: '#2080ff', dot: '#fff' },
+    { x: inset, y: h - inset - size, color: '#ffe019', dot: '#000' },
+  ];
+  for (const t of tiles) {
+    ctx.fillStyle = t.color;
+    ctx.fillRect(t.x, t.y, size, size);
+    ctx.fillStyle = t.dot;
+    ctx.beginPath();
+    ctx.arc(t.x + size/2, t.y + size/2, size * 0.12, 0, Math.PI * 2);
+    ctx.fill();
+  }
+}
+
+// Canvas fiducial centers in canvas px (must match drawFiducials exactly)
+function fiducialCentersCanvas() {
+  const w = W(), h = H();
+  const size = Math.min(w, h) * 0.18;
+  const inset = size * 0.15;
+  const half = size / 2;
+  return [
+    { x: inset + half,         y: inset + half },         // TL red
+    { x: w - inset - size + half, y: inset + half },      // TR green
+    { x: w - inset - size + half, y: h - inset - size + half }, // BR blue
+    { x: inset + half,         y: h - inset - size + half }, // BL yellow
+  ];
+}
+
+function drawHandles(shape) {
+  ctx.save();
+  const drawH = (x, y, color = '#fff') => {
+    ctx.beginPath(); ctx.arc(x, y, 10, 0, Math.PI*2);
+    ctx.fillStyle = color; ctx.fill();
+    ctx.strokeStyle = '#06f'; ctx.lineWidth = 2; ctx.stroke();
+  };
+  if (shape.type === 'circle') {
+    const b = shapeBounds(shape);
+    drawH(b.cx, b.cy, '#ffd500');
+    drawH(b.cx + b.r, b.cy);
+  } else {
+    const verts = getVerts(shape);
+    verts.forEach(v => drawH(v.x, v.y));
+    const b = shapeBounds(shape);
+    const c = { x: b.cx, y: b.cy };
+    const rh = rot({ x: c.x, y: c.y - (b.h/2 + 32) }, c, shape.rotation);
+    ctx.strokeStyle = '#06f'; ctx.lineWidth = 1.5;
+    ctx.beginPath(); ctx.moveTo(c.x, c.y); ctx.lineTo(rh.x, rh.y); ctx.stroke();
+    drawH(rh.x, rh.y, '#39ff14');
+    drawH(c.x, c.y, '#ffd500');
+  }
+  ctx.restore();
+}
+
+// ========== Input ==========
+function getPt(e) {
+  const r = canvas.getBoundingClientRect();
+  return { x: e.clientX - r.left, y: e.clientY - r.top };
+}
+
+canvas.addEventListener('pointerdown', onDown, { passive: false });
+canvas.addEventListener('pointermove', onMove, { passive: false });
+canvas.addEventListener('pointerup', onUp, { passive: false });
+canvas.addEventListener('pointercancel', onUp, { passive: false });
+canvas.addEventListener('dblclick', e => {
+  if (state.mode !== 'edit') return;
+  if (state.polyInProgress) { finishPoly(); return; }
+  const pt = getPt(e);
+  const s = findShapeAt(pt);
+  if (s) { state.selectedId = s.id; showPanel(); render(); }
+});
+let lastTap = { t: 0, x: 0, y: 0, sid: null };
+function isDoubleTap(pt, sid) {
+  const now = Date.now();
+  const dx = pt.x - lastTap.x, dy = pt.y - lastTap.y;
+  const fast = now - lastTap.t < 350;
+  const close = dx*dx + dy*dy < 900;
+  const same = sid === lastTap.sid;
+  const hit = !!(fast && close && same && sid);
+  lastTap = { t: now, x: pt.x, y: pt.y, sid };
+  return hit;
+}
+
+function onDown(e) {
+  e.preventDefault();
+  const pt = getPt(e);
+  if (state.mode === 'play' || state.mode === 'project') {
+    resumeVideos();
+    if (!state.paused) spawnBall(pt.x, pt.y);
+    return;
+  }
+  // Edit mode
+  const tool = state.tool;
+  if (tool === 'select') {
+    const sel = selectedShape();
+    if (sel) {
+      const h = findHandleAt(sel, pt);
+      if (h) {
+        if (h.kind === 'vertex') {
+          state.dragging = { kind: 'vertex', shape: sel, index: h.index };
+        } else if (h.kind === 'radius') {
+          state.dragging = { kind: 'radius', shape: sel };
+        } else if (h.kind === 'rotate') {
+          state.dragging = { kind: 'rotate', shape: sel, startAngle: sel.rotation, center: shapeBounds(sel), startPt: pt };
+        }
+        canvas.setPointerCapture(e.pointerId);
+        return;
+      }
+    }
+    const s = findShapeAt(pt);
+    if (s) {
+      const dbl = isDoubleTap(pt, s.id);
+      state.selectedId = s.id;
+      if (dbl) { showPanel(); render(); return; }
+      state.dragging = { kind: 'move', shape: s, start: pt, origPoints: s.points.map(p => ({...p})) };
+      canvas.setPointerCapture(e.pointerId);
+      updateUI();
+    } else {
+      state.selectedId = null;
+      state.dragging = null;
+      lastTap = { t: 0, x: 0, y: 0, sid: null };
+      updateUI();
+    }
+    render();
+  } else if (tool === 'rect' || tool === 'circle') {
+    const norm = toNorm(pt);
+    const shape = tool === 'rect' ? newRect(norm.x, norm.y, 0.001) : newCircle(norm.x, norm.y, 0.001);
+    state.shapes.push(shape);
+    state.selectedId = shape.id;
+    state.dragging = { kind: 'create', tool, start: pt, startNorm: norm, shape };
+    canvas.setPointerCapture(e.pointerId);
+    render();
+  } else if (tool === 'poly') {
+    const norm = toNorm(pt);
+    if (!state.polyInProgress) state.polyInProgress = [norm];
+    else {
+      const first = toPx(state.polyInProgress[0]);
+      if (state.polyInProgress.length >= 3 && dist(first, pt) < 24) finishPoly();
+      else state.polyInProgress.push(norm);
+    }
+    render();
+  }
+}
+
+function onMove(e) {
+  if (!state.dragging) return;
+  e.preventDefault();
+  const pt = getPt(e);
+  const d = state.dragging;
+  const s = d.shape;
+  if (d.kind === 'move') {
+    const dx = (pt.x - d.start.x) / W();
+    const dy = (pt.y - d.start.y) / H();
+    if (s.type === 'circle') {
+      s.points[0] = { x: d.origPoints[0].x + dx, y: d.origPoints[0].y + dy };
+      s.points[1] = { x: d.origPoints[1].x, y: d.origPoints[1].y };
+    } else {
+      s.points = d.origPoints.map(p => ({ x: p.x + dx, y: p.y + dy }));
+    }
+  } else if (d.kind === 'vertex') {
+    // For rect with rotation, need to unrotate pt to edit vertex in local space
+    if (s.rotation !== 0 && s.type !== 'circle') {
+      const b = shapeBounds(s);
+      const c = { x: b.cx, y: b.cy };
+      const local = rot(pt, c, -s.rotation);
+      s.points[d.index] = toNorm(local);
+    } else {
+      s.points[d.index] = toNorm(pt);
+    }
+  } else if (d.kind === 'radius') {
+    const c = toPx(s.points[0]);
+    const r = dist(c, pt);
+    s.points[1] = { x: r / Math.min(W(), H()), y: r / Math.min(W(), H()) };
+  } else if (d.kind === 'rotate') {
+    const c = d.center;
+    const ang = Math.atan2(pt.y - c.cy, pt.x - c.cx) + Math.PI/2;
+    s.rotation = ang;
+  } else if (d.kind === 'create') {
+    if (d.tool === 'rect') {
+      const s0 = d.startNorm;
+      const p1 = toNorm(pt);
+      s.points = [
+        { x: Math.min(s0.x, p1.x), y: Math.min(s0.y, p1.y) },
+        { x: Math.max(s0.x, p1.x), y: Math.min(s0.y, p1.y) },
+        { x: Math.max(s0.x, p1.x), y: Math.max(s0.y, p1.y) },
+        { x: Math.min(s0.x, p1.x), y: Math.max(s0.y, p1.y) },
+      ];
+    } else {
+      const c = toPx(s.points[0]);
+      const r = dist(c, pt);
+      s.points[1] = { x: r / Math.min(W(), H()), y: r / Math.min(W(), H()) };
+    }
+  }
+  render();
+}
+
+function onUp(e) {
+  if (!state.dragging) return;
+  const s = state.dragging.shape;
+  canvas.releasePointerCapture && canvas.releasePointerCapture(e.pointerId);
+  state.dragging = null;
+  // If creating, remove if too small
+  if (s) {
+    const b = shapeBounds(s);
+    if (b.w < 8 && b.h < 8 && (s.type !== 'circle' || b.r < 8)) {
+      state.shapes = state.shapes.filter(x => x !== s);
+      state.selectedId = null;
+    }
+    if (engine) addBody(s);
+    // reset tool to select after a shape is created
+    if (state.tool === 'rect' || state.tool === 'circle') setTool('select');
+    updateUI();
+  }
+  render();
+}
+
+function finishPoly() {
+  if (!state.polyInProgress || state.polyInProgress.length < 3) {
+    state.polyInProgress = null; render(); return;
+  }
+  const shape = createShape('poly', state.polyInProgress);
+  state.shapes.push(shape);
+  state.selectedId = shape.id;
+  state.polyInProgress = null;
+  if (engine) addBody(shape);
+  setTool('select');
+  render();
+  updateUI();
+}
+
+// ========== UI ==========
+function setMode(m) {
+  state.mode = m;
+  document.querySelectorAll('#modeSwitch .btn').forEach(b => b.classList.toggle('active', b.dataset.mode === m));
+  document.getElementById('editTools').classList.toggle('hidden', m !== 'edit');
+  document.getElementById('playTools').classList.toggle('hidden', m !== 'play');
+  document.body.classList.toggle('projection', m === 'project');
+
+  if (m === 'play') { initPhysics(); requestWakeLock(); resumeVideos(); showHint('Tap anywhere to drop balls'); }
+  else if (m === 'project') {
+    initPhysics(); requestWakeLock(); resumeVideos();
+    showHint('Triple-tap to exit', 3000);
+    enterRealFullscreen().then(ok => { if (!ok) { document.body.classList.add('fake-fullscreen'); resize(); setTimeout(()=>window.scrollTo(0,1), 100); } resumeVideos(); });
+  }
+  else {
+    tearDownPhysics(); clearBalls();
+    document.body.classList.remove('fake-fullscreen');
+    if (fsEl()) exitRealFullscreen();
+    resize();
+  }
+  hidePanel();
+  state.selectedId = null;
+  render();
+}
+function resumeVideos() {
+  for (const s of state.shapes) {
+    if (s.media && s.media.kind === 'video' && s.media.elem) {
+      const el = s.media.elem;
+      el.muted = true; el.playsInline = true;
+      el.setAttribute('playsinline', ''); el.setAttribute('webkit-playsinline', '');
+      try { const p = el.play(); if (p && p.catch) p.catch(()=>{}); } catch(e){}
+    }
+  }
+}
+function tearDownPhysics() {
+  if (engine) {
+    clearBalls();
+    Matter.Engine.clear(engine);
+    engine = null; world = null;
+    bodyMap.clear();
+  }
+}
+function setTool(t) {
+  state.tool = t;
+  document.querySelectorAll('.tool').forEach(b => b.classList.toggle('active', b.dataset.tool === t));
+  state.polyInProgress = null;
+  const hints = { rect: 'Drag to draw a rectangle', circle: 'Drag to draw a circle', poly: 'Tap to add points, tap near start (or double-tap) to close', select: '' };
+  if (hints[t]) showHint(hints[t]);
+  render();
+}
+
+// Mode buttons
+document.querySelectorAll('#modeSwitch .btn').forEach(b => b.addEventListener('click', () => setMode(b.dataset.mode)));
+document.querySelectorAll('.tool').forEach(b => b.addEventListener('click', () => setTool(b.dataset.tool)));
+
+document.getElementById('deleteBtn').addEventListener('click', () => {
+  if (!state.selectedId) return;
+  removeBody(state.selectedId);
+  state.shapes = state.shapes.filter(s => s.id !== state.selectedId);
+  state.selectedId = null;
+  updateUI(); render();
+});
+document.getElementById('clearAllBtn').addEventListener('click', () => {
+  if (!confirm('Clear all shapes?')) return;
+  state.shapes.forEach(s => removeBody(s.id));
+  state.shapes = []; state.selectedId = null;
+  updateUI(); render();
+});
+document.getElementById('propsBtn').addEventListener('click', () => {
+  if (!state.selectedId) { showHint('Select a shape first'); return; }
+  showPanel();
+});
+const isIOS = /iP(ad|hone|od)/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+const isStandalone = () => window.navigator.standalone === true || window.matchMedia('(display-mode: standalone)').matches || window.matchMedia('(display-mode: fullscreen)').matches;
+
+async function enterRealFullscreen() {
+  const el = document.documentElement;
+  const req = el.requestFullscreen || el.webkitRequestFullscreen || el.webkitRequestFullScreen || el.mozRequestFullScreen || el.msRequestFullscreen;
+  if (!req) return false;
+  try { const p = req.call(el); if (p && p.then) await p; return true; } catch(e) { return false; }
+}
+async function exitRealFullscreen() {
+  const ex = document.exitFullscreen || document.webkitExitFullscreen || document.webkitCancelFullScreen || document.mozCancelFullScreen || document.msExitFullscreen;
+  if (!ex) return;
+  try { const p = ex.call(document); if (p && p.then) await p; } catch(e){}
+}
+function fsEl() { return document.fullscreenElement || document.webkitFullscreenElement || document.webkitCurrentFullScreenElement || document.mozFullScreenElement || document.msFullscreenElement; }
+
+document.getElementById('fullscreenBtn').addEventListener('click', async () => {
+  if (fsEl()) { await exitRealFullscreen(); return; }
+  if (document.body.classList.contains('fake-fullscreen')) { document.body.classList.remove('fake-fullscreen'); resize(); return; }
+  const ok = await enterRealFullscreen();
+  if (!ok) {
+    document.body.classList.add('fake-fullscreen');
+    resize();
+    if (isIOS && !isStandalone()) {
+      showHint('iOS tip: Share → Add to Home Screen, then open from Home Screen for true fullscreen. Triple-tap to exit.', 5500);
+    } else {
+      showHint('Pseudo-fullscreen — triple-tap to exit', 3000);
+    }
+    setTimeout(() => window.scrollTo(0, 1), 100);
+  }
+  try { if (screen.orientation && screen.orientation.lock) screen.orientation.lock('landscape').catch(()=>{}); } catch(e){}
+});
+
+document.addEventListener('fullscreenchange', resize);
+document.addEventListener('webkitfullscreenchange', resize);
+document.getElementById('saveBtn').addEventListener('click', showPresetManager);
+
+function showPresetManager() {
+  panelEl.classList.remove('hidden');
+  panelEl.innerHTML = '';
+  const title = document.createElement('h3');
+  title.textContent = 'Presets';
+  panelEl.appendChild(title);
+
+  const saveRow = row();
+  const input = document.createElement('input');
+  input.type = 'text';
+  input.placeholder = 'New preset name…';
+  input.style.cssText = 'flex:1; min-width:120px; padding:9px 12px; background:#0a0a0c; border:1px solid #333; color:#fff; border-radius:8px; font-size:14px; outline:none;';
+  const doSave = () => {
+    const name = input.value.trim(); if (!name) return;
+    savePreset(name); input.value = '';
+    showHint('Saved: ' + name);
+    showPresetManager();
+  };
+  input.addEventListener('keydown', e => { if (e.key === 'Enter') doSave(); });
+  saveRow.appendChild(input);
+  saveRow.appendChild(btn('Save', doSave));
+  panelEl.appendChild(saveRow);
+
+  const presets = getPresets();
+  const names = Object.keys(presets).sort((a, b) => (presets[b].savedAt || 0) - (presets[a].savedAt || 0));
+  if (names.length === 0) {
+    const empty = document.createElement('div');
+    empty.textContent = 'No saved presets yet.';
+    empty.style.cssText = 'color:#666; text-align:center; padding:14px; font-size:13px;';
+    panelEl.appendChild(empty);
+  }
+  for (const name of names) {
+    const r = row();
+    r.style.cssText += 'background:rgba(255,255,255,0.04); border-radius:10px; padding:8px 10px; margin-bottom:6px;';
+    const n = document.createElement('div');
+    n.textContent = name;
+    n.style.cssText = 'flex:1; font-weight:500; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;';
+    r.appendChild(n);
+    const cnt = document.createElement('span');
+    cnt.textContent = (presets[name].shapes || []).length + ' shapes';
+    cnt.style.cssText = 'color:#888; font-size:12px; margin-right:4px;';
+    r.appendChild(cnt);
+    r.appendChild(btn('Load', () => { loadPreset(name); hidePanel(); }));
+    const ov = btn('↻', () => { savePreset(name); showHint('Updated: ' + name); showPresetManager(); });
+    ov.title = 'Overwrite with current';
+    r.appendChild(ov);
+    const del = btn('🗑', () => { if (confirm('Delete preset "' + name + '"?')) { deletePreset(name); showPresetManager(); } });
+    del.classList.add('danger');
+    r.appendChild(del);
+    panelEl.appendChild(r);
+  }
+
+  const closeBtn = btn('Close', hidePanel);
+  closeBtn.style.cssText = 'width:100%; margin-top:8px;';
+  panelEl.appendChild(closeBtn);
+}
+
+// ========== Calibration UI ==========
+async function runFiducialCapture(inputEl) {
+  const prevWarp = state.calibration.applyWarp;
+  try {
+    hidePanel();
+    state.calibration.applyWarp = false; applyCanvasWarp();
+    state.calibration.capturing = 'fiducials';
+    render();
+    await new Promise(r => setTimeout(r, 400));
+    showHint(inputEl === cameraInput ? 'Point camera at pattern and snap' : 'Pick the photo of the pattern', 4500);
+    const { img } = await capturePhoto(inputEl);
+    state.calibration.capturing = null;
+    render();
+    await new Promise(r => setTimeout(r, 50));
+    const cnv = photoToCanvas(img);
+    const pts = detectFiducialsPureJS(cnv);
+    const dataUrl = cnv.toDataURL('image/jpeg', 0.85);
+    state.calibration.photoW = cnv.width;
+    state.calibration.photoH = cnv.height;
+    state.calibration.lastPhoto = { dataUrl, width: cnv.width, height: cnv.height };
+    const fp = [
+      pts.red    || { x: cnv.width * 0.15, y: cnv.height * 0.15 },
+      pts.green  || { x: cnv.width * 0.85, y: cnv.height * 0.15 },
+      pts.blue   || { x: cnv.width * 0.85, y: cnv.height * 0.85 },
+      pts.yellow || { x: cnv.width * 0.15, y: cnv.height * 0.85 },
+    ];
+    state.calibration.fiducialPts = fp;
+    state.calibration.applyWarp = prevWarp; applyCanvasWarp();
+    showFiducialAdjust();
+  } catch(e) {
+    state.calibration.capturing = null;
+    state.calibration.applyWarp = prevWarp; applyCanvasWarp();
+    render();
+    showHint('Capture failed: ' + (e.message || e));
+    showCalibrate();
+  }
+}
+
+function showCalibrate() {
+  panelEl.classList.remove('hidden');
+  panelEl.innerHTML = '';
+  const title = document.createElement('h3');
+  title.textContent = 'Calibrate';
+  panelEl.appendChild(title);
+
+  // (No library loading — calibration runs entirely in pure JS.)
+
+  const status = document.createElement('div');
+  status.style.cssText = 'font-size:13px; color:#aaa; margin-bottom:10px;';
+  const cal = state.calibration;
+  status.textContent = cal.H
+    ? 'Calibrated. Pre-warp ' + (cal.applyWarp ? 'ON' : 'OFF') + '.'
+    : 'Not calibrated. Start by capturing fiducials.';
+  panelEl.appendChild(status);
+
+  const desktopHint = document.createElement('div');
+  desktopHint.style.cssText = 'font-size:12px; color:#777; margin-bottom:8px;';
+  desktopHint.textContent = isTouchDevice
+    ? 'Tip: "Take photo" uses this phone\'s camera. "Upload" accepts any image.'
+    : 'Tip: take the photo on your phone, send it here (AirDrop / Drive / email), then Upload.';
+  panelEl.appendChild(desktopHint);
+
+  // Step 1: Capture fiducials — show appropriate buttons
+  const step1 = row();
+  if (isTouchDevice) {
+    const camBtn = btn('📷 Take photo of pattern', () => runFiducialCapture(cameraInput));
+    step1.appendChild(camBtn);
+  }
+  const upBtn = btn('📁 Upload photo of pattern', () => runFiducialCapture(imageInput));
+  step1.appendChild(upBtn);
+  panelEl.appendChild(step1);
+
+  // Show the fiducial pattern on demand (nice on desktop — so user can see what to photograph)
+  const showPatRow = row();
+  const showPatBtn = btn(state.calibration.capturing === 'fiducials' ? '🙈 Hide pattern' : '👁 Show pattern on canvas', () => {
+    state.calibration.capturing = state.calibration.capturing === 'fiducials' ? null : 'fiducials';
+    if (state.calibration.capturing === 'fiducials') {
+      state.calibration.applyWarp = false; applyCanvasWarp();
+    } else {
+      applyCanvasWarp();
+    }
+    render();
+    showCalibrate();
+  });
+  showPatRow.appendChild(showPatBtn);
+  panelEl.appendChild(showPatRow);
+
+  // Step 2+3: Only if calibrated
+  if (cal.H) {
+    const warpRow = row();
+    const warpBtn = btn(cal.applyWarp ? '✅ Pre-warp ON' : '◻ Pre-warp OFF', () => {
+      state.calibration.applyWarp = !state.calibration.applyWarp;
+      applyCanvasWarp(); saveCalibration(); showCalibrate();
+    });
+    if (cal.applyWarp) warpBtn.classList.add('active');
+    warpBtn.style.flex = '1';
+    warpRow.appendChild(warpBtn);
+    panelEl.appendChild(warpRow);
+
+    const opRow1 = row();
+    if (isTouchDevice) opRow1.appendChild(btn('🔍 Auto-detect (camera)', () => runAutoDetectRects(cameraInput)));
+    opRow1.appendChild(btn('🔍 Auto-detect (upload)', () => runAutoDetectRects(imageInput)));
+    panelEl.appendChild(opRow1);
+
+    const opRow1b = row();
+    if (isTouchDevice) opRow1b.appendChild(btn('✏ Trace objects (camera)', () => runTraceOnPhoto(cameraInput)));
+    opRow1b.appendChild(btn('✏ Trace objects (upload)', () => runTraceOnPhoto(imageInput)));
+    panelEl.appendChild(opRow1b);
+    if (state.shapes.length > 0) {
+      const opRow2 = row();
+      if (isTouchDevice) opRow2.appendChild(btn('↔ Align (camera)', () => runAlign(cameraInput)));
+      opRow2.appendChild(btn('↔ Align (upload)', () => runAlign(imageInput)));
+      panelEl.appendChild(opRow2);
+    }
+
+    const clearRow = row();
+    const clearBtn = btn('🗑 Clear calibration', () => { if (confirm('Clear calibration?')) { clearCalibration(); showCalibrate(); } });
+    clearBtn.classList.add('danger'); clearBtn.style.flex = '1';
+    clearRow.appendChild(clearBtn);
+    panelEl.appendChild(clearRow);
+  }
+
+  const closeBtn = btn('Close', hidePanel);
+  closeBtn.style.cssText = 'width:100%; margin-top:10px;';
+  panelEl.appendChild(closeBtn);
+}
+
+function showFiducialAdjust() {
+  panelEl.classList.remove('hidden');
+  panelEl.innerHTML = '';
+  const title = document.createElement('h3');
+  title.textContent = 'Adjust markers';
+  panelEl.appendChild(title);
+  const hint = document.createElement('div');
+  hint.style.cssText = 'font-size:12px; color:#888; margin-bottom:8px;';
+  hint.textContent = 'Drag the 4 handles onto the centers of the projected color tiles.';
+  panelEl.appendChild(hint);
+
+  const cal = state.calibration;
+  const photo = cal.lastPhoto;
+  const wrap = document.createElement('div');
+  wrap.style.cssText = 'position:relative; width:100%; border-radius:8px; overflow:hidden; background:#000;';
+  const img = document.createElement('img');
+  img.src = photo.dataUrl;
+  img.style.cssText = 'display:block; width:100%; height:auto; user-select:none; -webkit-user-drag:none;';
+  wrap.appendChild(img);
+
+  // SVG overlay for handles
+  const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+  svg.setAttribute('viewBox', `0 0 ${photo.width} ${photo.height}`);
+  svg.style.cssText = 'position:absolute; inset:0; width:100%; height:100%; touch-action:none;';
+  wrap.appendChild(svg);
+  const colors = ['#ff2020', '#20d840', '#2080ff', '#ffe019'];
+  const labels = ['TL', 'TR', 'BR', 'BL'];
+  const pts = cal.fiducialPts.map(p => ({ x: p.x, y: p.y }));
+  const handles = [];
+  for (let i = 0; i < 4; i++) {
+    const g = document.createElementNS('http://www.w3.org/2000/svg', 'g');
+    const circle = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
+    const r = Math.max(16, photo.width * 0.025);
+    circle.setAttribute('r', r);
+    circle.setAttribute('fill', colors[i]);
+    circle.setAttribute('stroke', '#fff');
+    circle.setAttribute('stroke-width', '3');
+    circle.setAttribute('fill-opacity', '0.7');
+    g.appendChild(circle);
+    const txt = document.createElementNS('http://www.w3.org/2000/svg', 'text');
+    txt.textContent = labels[i];
+    txt.setAttribute('text-anchor', 'middle');
+    txt.setAttribute('dy', '5');
+    txt.setAttribute('fill', '#000');
+    txt.setAttribute('font-size', r);
+    txt.setAttribute('font-weight', '700');
+    g.appendChild(txt);
+    g.setAttribute('transform', `translate(${pts[i].x}, ${pts[i].y})`);
+    g.style.cursor = 'move';
+    svg.appendChild(g);
+    handles.push({ g, circle, txt });
+  }
+  // Connect the quad
+  const poly = document.createElementNS('http://www.w3.org/2000/svg', 'polygon');
+  poly.setAttribute('fill', 'rgba(0,255,255,0.12)');
+  poly.setAttribute('stroke', '#0ff');
+  poly.setAttribute('stroke-width', '2');
+  svg.insertBefore(poly, svg.firstChild);
+  const updatePoly = () => poly.setAttribute('points', pts.map(p => `${p.x},${p.y}`).join(' '));
+  updatePoly();
+
+  // Drag
+  let drag = null;
+  svg.addEventListener('pointerdown', (e) => {
+    const rect = svg.getBoundingClientRect();
+    const sx = photo.width / rect.width, sy = photo.height / rect.height;
+    const px = (e.clientX - rect.left) * sx, py = (e.clientY - rect.top) * sy;
+    let best = -1, bestD = Infinity;
+    for (let i = 0; i < 4; i++) {
+      const d = (pts[i].x - px)**2 + (pts[i].y - py)**2;
+      if (d < bestD) { bestD = d; best = i; }
+    }
+    if (best < 0) return;
+    drag = { i: best, sx, sy, rect, id: e.pointerId };
+    try { svg.setPointerCapture(e.pointerId); } catch(_){}
+  });
+  svg.addEventListener('pointermove', (e) => {
+    if (!drag || drag.id !== e.pointerId) return;
+    const rect = svg.getBoundingClientRect();
+    const sx = photo.width / rect.width, sy = photo.height / rect.height;
+    pts[drag.i] = {
+      x: Math.max(0, Math.min(photo.width, (e.clientX - rect.left) * sx)),
+      y: Math.max(0, Math.min(photo.height, (e.clientY - rect.top) * sy)),
+    };
+    handles[drag.i].g.setAttribute('transform', `translate(${pts[drag.i].x}, ${pts[drag.i].y})`);
+    updatePoly();
+  });
+  svg.addEventListener('pointerup', (e) => {
+    if (drag) { try { svg.releasePointerCapture(drag.id); } catch(_){} drag = null; }
+  });
+
+  panelEl.appendChild(wrap);
+
+  const btns = row();
+  btns.appendChild(btn('✓ Confirm', () => {
+    cal.fiducialPts = pts;
+    // Build homography: canvas-centers (src) -> photo-fiducials (dst)
+    const srcCanvas = fiducialCentersCanvas();
+    cal.H = computeHomographyJS(srcCanvas, pts);
+    cal.Hinv = cal.H ? invert3x3(cal.H) : null;
+    if (!cal.H) { showHint('Degenerate corners — try again'); return; }
+    cal.applyWarp = true;
+    applyCanvasWarp();
+    saveCalibration();
+    document.getElementById('calibBtn').classList.add('active');
+    showHint('Calibrated ✓');
+    showCalibrate();
+  }));
+  btns.appendChild(btn('✕ Cancel', () => { showCalibrate(); }));
+  panelEl.appendChild(btns);
+}
+
+async function runAutoDetectRects(inputEl) {
+  try {
+    hidePanel();
+    showHint(inputEl === cameraInput ? 'Photograph the scene' : 'Upload a scene photo', 3500);
+    const { img } = await capturePhoto(inputEl);
+    const cnv = photoToCanvas(img);
+    const dataUrl = cnv.toDataURL('image/jpeg', 0.85);
+    showHint('Detecting rectangles…', 2500);
+    // Run async via setTimeout so the hint paints before the scan
+    await new Promise(r => setTimeout(r, 20));
+    let rects = detectRectsPureJS(cnv);
+    // Remove rects that sit on top of the fiducial markers (if present in photo)
+    const cal = state.calibration;
+    let fidsInPhoto = null;
+    if (cal.fiducialPts && cal.photoW && cal.photoH) {
+      const sx = cnv.width / cal.photoW, sy = cnv.height / cal.photoH;
+      fidsInPhoto = cal.fiducialPts.map(p => ({ x: p.x * sx, y: p.y * sy }));
+      const tol = Math.min(cnv.width, cnv.height) * 0.10;
+      rects = rects.filter(r => {
+        for (const fp of fidsInPhoto) if (Math.hypot(r.cx - fp.x, r.cy - fp.y) < tol) return false;
+        return true;
+      });
+    }
+    let H = cal.H;
+    if (cnv.width !== cal.photoW || cnv.height !== cal.photoH) {
+      H = fidsInPhoto ? computeHomographyJS(fiducialCentersCanvas(), fidsInPhoto) : cal.H;
+    }
+    const Hinv = invert3x3(H);
+    if (!Hinv) { showHint('Cannot invert homography'); showCalibrate(); return; }
+    showAutoRectsPreview({ dataUrl, width: cnv.width, height: cnv.height }, rects, Hinv);
+  } catch(e) {
+    showHint('Auto-detect failed: ' + (e.message || e));
+    showCalibrate();
+  }
+}
+
+function showAutoRectsPreview(photo, rects, Hinv) {
+  panelEl.classList.remove('hidden');
+  panelEl.innerHTML = '';
+  const title = document.createElement('h3');
+  title.textContent = `Auto-detected ${rects.length} rectangle(s)`;
+  panelEl.appendChild(title);
+  const tip = document.createElement('div');
+  tip.style.cssText = 'font-size:12px; color:#888; margin-bottom:8px;';
+  tip.textContent = 'Tap a rectangle to toggle. Green = will be created. Red = skipped.';
+  panelEl.appendChild(tip);
+
+  if (rects.length === 0) {
+    const empty = document.createElement('div');
+    empty.textContent = 'Nothing found. Try more contrast (dim the room lights), or use "Trace objects" to place shapes manually.';
+    empty.style.cssText = 'color:#f77; padding:10px 6px; font-size:13px;';
+    panelEl.appendChild(empty);
+    const actions = row();
+    actions.appendChild(btn('Close', showCalibrate));
+    panelEl.appendChild(actions);
+    return;
+  }
+
+  const selected = new Set(rects.map((_, i) => i));
+  const wrap = document.createElement('div');
+  wrap.style.cssText = 'position:relative; width:100%; border-radius:8px; overflow:hidden; background:#000;';
+  const imgEl = document.createElement('img');
+  imgEl.src = photo.dataUrl;
+  imgEl.style.cssText = 'display:block; width:100%; height:auto; pointer-events:none;';
+  wrap.appendChild(imgEl);
+  const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+  svg.setAttribute('viewBox', `0 0 ${photo.width} ${photo.height}`);
+  svg.style.cssText = 'position:absolute; inset:0; width:100%; height:100%; touch-action:none;';
+  wrap.appendChild(svg);
+
+  function redraw() {
+    svg.innerHTML = '';
+    rects.forEach((r, i) => {
+      const poly = document.createElementNS('http://www.w3.org/2000/svg', 'polygon');
+      poly.setAttribute('points', r.pts.map(p => `${p.x},${p.y}`).join(' '));
+      poly.setAttribute('fill', selected.has(i) ? 'rgba(57,255,20,0.22)' : 'rgba(255,80,80,0.15)');
+      poly.setAttribute('stroke', selected.has(i) ? '#39ff14' : '#f55');
+      poly.setAttribute('stroke-width', '3');
+      poly.style.cursor = 'pointer';
+      poly.addEventListener('click', () => {
+        if (selected.has(i)) selected.delete(i); else selected.add(i);
+        redraw();
+      });
+      svg.appendChild(poly);
+      // Number label
+      const t = document.createElementNS('http://www.w3.org/2000/svg', 'text');
+      t.textContent = String(i + 1);
+      t.setAttribute('x', r.cx); t.setAttribute('y', r.cy + 6);
+      t.setAttribute('text-anchor', 'middle');
+      t.setAttribute('fill', '#fff'); t.setAttribute('font-weight', '800');
+      t.setAttribute('font-size', Math.max(16, photo.width * 0.022));
+      t.setAttribute('stroke', '#000'); t.setAttribute('stroke-width', '3'); t.setAttribute('paint-order', 'stroke');
+      t.style.pointerEvents = 'none';
+      svg.appendChild(t);
+    });
+  }
+  redraw();
+  panelEl.appendChild(wrap);
+
+  const ctrls = row();
+  ctrls.appendChild(btn('Select all', () => { rects.forEach((_, i) => selected.add(i)); redraw(); }));
+  ctrls.appendChild(btn('Select none', () => { selected.clear(); redraw(); }));
+  panelEl.appendChild(ctrls);
+
+  const actions = row();
+  actions.appendChild(btn('✓ Create selected', () => {
+    let n = 0;
+    for (let i = 0; i < rects.length; i++) {
+      if (!selected.has(i)) continue;
+      const ptsNorm = rects[i].pts.map(p => {
+        const q = applyH(Hinv, p.x, p.y);
+        return { x: q.x / W(), y: q.y / H() };
+      });
+      const shape = createShape('poly', ptsNorm);
+      state.shapes.push(shape);
+      if (engine) addBody(shape);
+      n++;
+    }
+    render();
+    showHint(`Added ${n} shape(s) ✓`);
+    showCalibrate();
+  }));
+  actions.appendChild(btn('✕ Cancel', showCalibrate));
+  panelEl.appendChild(actions);
+}
+
+async function runTraceOnPhoto(inputEl) {
+  try {
+    hidePanel();
+    showHint(inputEl === cameraInput ? 'Photograph the scene' : 'Upload a scene photo', 4000);
+    const { img } = await capturePhoto(inputEl);
+    const cnv = photoToCanvas(img);
+    const dataUrl = cnv.toDataURL('image/jpeg', 0.85);
+    const cal = state.calibration;
+    // Recompute H if this photo is a different size than the calibration photo
+    let H = cal.H;
+    if (cnv.width !== cal.photoW || cnv.height !== cal.photoH) {
+      const sx = cnv.width / cal.photoW, sy = cnv.height / cal.photoH;
+      const scaled = cal.fiducialPts.map(p => ({ x: p.x * sx, y: p.y * sy }));
+      H = computeHomographyJS(fiducialCentersCanvas(), scaled);
+    }
+    const Hinv = invert3x3(H);
+    if (!Hinv) { showHint('Cannot invert homography'); showCalibrate(); return; }
+    showTracePanel({ dataUrl, width: cnv.width, height: cnv.height }, Hinv);
+  } catch(e) {
+    showHint('Trace failed: ' + (e.message || e));
+    showCalibrate();
+  }
+}
+
+function showTracePanel(photo, Hinv) {
+  panelEl.classList.remove('hidden');
+  panelEl.innerHTML = '';
+  const title = document.createElement('h3');
+  title.textContent = 'Trace objects on photo';
+  panelEl.appendChild(title);
+  const tip = document.createElement('div');
+  tip.style.cssText = 'font-size:12px; color:#888; margin-bottom:8px;';
+  tip.textContent = 'Tap around each real object to outline it. Tap "Close shape" to finish one. "Create shapes" commits them.';
+  panelEl.appendChild(tip);
+
+  // shapes: array of { pts: [{x,y}, ...] } in photo-px
+  const shapes = [];
+  let current = [];
+
+  const wrap = document.createElement('div');
+  wrap.style.cssText = 'position:relative; width:100%; border-radius:8px; overflow:hidden; background:#000; touch-action:none;';
+  const imgEl = document.createElement('img');
+  imgEl.src = photo.dataUrl;
+  imgEl.style.cssText = 'display:block; width:100%; height:auto; user-select:none; -webkit-user-drag:none; pointer-events:none;';
+  wrap.appendChild(imgEl);
+
+  const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+  svg.setAttribute('viewBox', `0 0 ${photo.width} ${photo.height}`);
+  svg.style.cssText = 'position:absolute; inset:0; width:100%; height:100%; touch-action:none; cursor:crosshair;';
+  wrap.appendChild(svg);
+
+  function redraw() {
+    svg.innerHTML = '';
+    // completed shapes
+    shapes.forEach((s, idx) => {
+      const poly = document.createElementNS('http://www.w3.org/2000/svg', 'polygon');
+      poly.setAttribute('points', s.pts.map(p => `${p.x},${p.y}`).join(' '));
+      poly.setAttribute('fill', 'rgba(57,255,20,0.18)');
+      poly.setAttribute('stroke', '#39ff14');
+      poly.setAttribute('stroke-width', '3');
+      svg.appendChild(poly);
+    });
+    // current in-progress
+    if (current.length) {
+      const path = document.createElementNS('http://www.w3.org/2000/svg', 'polyline');
+      path.setAttribute('points', current.map(p => `${p.x},${p.y}`).join(' '));
+      path.setAttribute('fill', 'rgba(0,255,255,0.15)');
+      path.setAttribute('stroke', '#0ff');
+      path.setAttribute('stroke-width', '3');
+      path.setAttribute('stroke-dasharray', '6 4');
+      svg.appendChild(path);
+      current.forEach(p => {
+        const c = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
+        c.setAttribute('cx', p.x); c.setAttribute('cy', p.y);
+        c.setAttribute('r', Math.max(6, photo.width * 0.01));
+        c.setAttribute('fill', '#0ff');
+        svg.appendChild(c);
+      });
+    }
+  }
+  redraw();
+
+  svg.addEventListener('pointerdown', (e) => {
+    const r = svg.getBoundingClientRect();
+    const sx = photo.width / r.width, sy = photo.height / r.height;
+    const px = (e.clientX - r.left) * sx, py = (e.clientY - r.top) * sy;
+    current.push({ x: px, y: py });
+    redraw();
+  });
+
+  panelEl.appendChild(wrap);
+
+  const status = document.createElement('div');
+  status.style.cssText = 'font-size:12px; color:#bbb; margin-top:6px;';
+  const updateStatus = () => { status.textContent = `Shapes ready: ${shapes.length}${current.length ? ` · current: ${current.length} pts` : ''}`; };
+  updateStatus();
+  panelEl.appendChild(status);
+
+  const actions = row();
+  actions.appendChild(btn('↩ Undo point', () => {
+    if (current.length) current.pop();
+    else if (shapes.length) shapes.pop();
+    redraw(); updateStatus();
+  }));
+  actions.appendChild(btn('✓ Close shape', () => {
+    if (current.length < 3) { showHint('Need ≥ 3 points'); return; }
+    shapes.push({ pts: current.slice() });
+    current = [];
+    redraw(); updateStatus();
+  }));
+  panelEl.appendChild(actions);
+
+  const actions2 = row();
+  actions2.appendChild(btn('🗑 Clear all', () => { shapes.length = 0; current = []; redraw(); updateStatus(); }));
+  panelEl.appendChild(actions2);
+
+  const commit = row();
+  commit.appendChild(btn('✓ Create shapes', () => {
+    let n = 0;
+    for (const s of shapes) {
+      const ptsNorm = s.pts.map(p => {
+        const q = applyH(Hinv, p.x, p.y);
+        return { x: q.x / W(), y: q.y / H() };
+      });
+      if (ptsNorm.length < 3) continue;
+      const shape = createShape('poly', ptsNorm);
+      state.shapes.push(shape);
+      if (engine) addBody(shape);
+      n++;
+    }
+    render();
+    showHint(`Added ${n} shape(s) ✓`);
+    showCalibrate();
+  }));
+  commit.appendChild(btn('✕ Cancel', showCalibrate));
+  panelEl.appendChild(commit);
+}
+
+async function runAlign(inputEl) {
+  try {
+    hidePanel();
+    showHint(inputEl === cameraInput ? 'Photograph the scene' : 'Upload a scene photo', 4000);
+    const { img } = await capturePhoto(inputEl);
+    const cnv = photoToCanvas(img);
+    const dataUrl = cnv.toDataURL('image/jpeg', 0.85);
+    const cal = state.calibration;
+    let H = cal.H;
+    if (cnv.width !== cal.photoW || cnv.height !== cal.photoH) {
+      const sx = cnv.width / cal.photoW, sy = cnv.height / cal.photoH;
+      const scaled = cal.fiducialPts.map(p => ({ x: p.x * sx, y: p.y * sy }));
+      H = computeHomographyJS(fiducialCentersCanvas(), scaled);
+    }
+    const Hinv = invert3x3(H);
+    if (!Hinv) { showHint('Cannot invert homography'); showCalibrate(); return; }
+    showAlignPanel({ dataUrl, width: cnv.width, height: cnv.height }, H, Hinv);
+  } catch(e) {
+    showHint('Align failed: ' + (e.message || e));
+    showCalibrate();
+  }
+}
+
+function showAlignPanel(photo, H, Hinv) {
+  panelEl.classList.remove('hidden');
+  panelEl.innerHTML = '';
+  const title = document.createElement('h3');
+  title.textContent = 'Align shapes';
+  panelEl.appendChild(title);
+  const tip = document.createElement('div');
+  tip.style.cssText = 'font-size:12px; color:#888; margin-bottom:8px;';
+  tip.textContent = 'Drag each marker onto the real object it should land on.';
+  panelEl.appendChild(tip);
+
+  // Build photo-space targets: each shape's current centroid mapped via H
+  const shapes = state.shapes.slice();
+  const markers = shapes.map(s => {
+    const b = shapeBounds(s);
+    const p = applyH(H, b.cx, b.cy);
+    return { shape: s, px: p.x, py: p.y, cx: b.cx, cy: b.cy };
+  });
+
+  const wrap = document.createElement('div');
+  wrap.style.cssText = 'position:relative; width:100%; border-radius:8px; overflow:hidden; background:#000;';
+  const imgEl = document.createElement('img');
+  imgEl.src = photo.dataUrl;
+  imgEl.style.cssText = 'display:block; width:100%; height:auto; user-select:none; -webkit-user-drag:none; pointer-events:none;';
+  wrap.appendChild(imgEl);
+  const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+  svg.setAttribute('viewBox', `0 0 ${photo.width} ${photo.height}`);
+  svg.style.cssText = 'position:absolute; inset:0; width:100%; height:100%; touch-action:none;';
+  wrap.appendChild(svg);
+
+  markers.forEach((m, i) => {
+    const g = document.createElementNS('http://www.w3.org/2000/svg', 'g');
+    g.setAttribute('transform', `translate(${m.px}, ${m.py})`);
+    g.style.cursor = 'move';
+    const c = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
+    const r = Math.max(14, photo.width * 0.02);
+    c.setAttribute('r', r);
+    c.setAttribute('fill', m.shape.fill);
+    c.setAttribute('stroke', '#fff'); c.setAttribute('stroke-width', '3'); c.setAttribute('fill-opacity', '0.7');
+    g.appendChild(c);
+    const t = document.createElementNS('http://www.w3.org/2000/svg', 'text');
+    t.textContent = '' + (i + 1);
+    t.setAttribute('text-anchor', 'middle'); t.setAttribute('dy', '5'); t.setAttribute('fill', '#000'); t.setAttribute('font-size', r); t.setAttribute('font-weight', '700');
+    g.appendChild(t);
+    svg.appendChild(g);
+    m._g = g;
+  });
+
+  let drag = null;
+  svg.addEventListener('pointerdown', (e) => {
+    const r = svg.getBoundingClientRect();
+    const sx = photo.width / r.width, sy = photo.height / r.height;
+    const px = (e.clientX - r.left) * sx, py = (e.clientY - r.top) * sy;
+    let best = -1, bestD = Infinity;
+    for (let i = 0; i < markers.length; i++) {
+      const d = (markers[i].px - px)**2 + (markers[i].py - py)**2;
+      if (d < bestD) { bestD = d; best = i; }
+    }
+    if (best < 0) return;
+    drag = { i: best, id: e.pointerId };
+    try { svg.setPointerCapture(e.pointerId); } catch(_){}
+  });
+  svg.addEventListener('pointermove', (e) => {
+    if (!drag || drag.id !== e.pointerId) return;
+    const r = svg.getBoundingClientRect();
+    const sx = photo.width / r.width, sy = photo.height / r.height;
+    const m = markers[drag.i];
+    m.px = Math.max(0, Math.min(photo.width, (e.clientX - r.left) * sx));
+    m.py = Math.max(0, Math.min(photo.height, (e.clientY - r.top) * sy));
+    m._g.setAttribute('transform', `translate(${m.px}, ${m.py})`);
+  });
+  svg.addEventListener('pointerup', () => { drag = null; });
+
+  panelEl.appendChild(wrap);
+
+  const actions = row();
+  actions.appendChild(btn('✓ Apply alignment', () => {
+    let moved = 0;
+    for (const m of markers) {
+      const target = applyH(Hinv, m.px, m.py);
+      const dx = (target.x - m.cx) / W();
+      const dy = (target.y - m.cy) / H();
+      if (Math.abs(dx) < 1e-4 && Math.abs(dy) < 1e-4) continue;
+      const s = m.shape;
+      if (s.type === 'circle') {
+        s.points[0] = { x: s.points[0].x + dx, y: s.points[0].y + dy };
+      } else {
+        s.points = s.points.map(p => ({ x: p.x + dx, y: p.y + dy }));
+      }
+      if (engine) { removeBody(s.id); addBody(s); }
+      moved++;
+    }
+    render();
+    showHint(`Aligned ${moved} shape(s) ✓`);
+    showCalibrate();
+  }));
+  actions.appendChild(btn('✕ Cancel', showCalibrate));
+  panelEl.appendChild(actions);
+}
+
+function showSequencer() {
+  panelEl.classList.remove('hidden');
+  panelEl.innerHTML = '';
+  const title = document.createElement('h3');
+  title.textContent = 'Sequencer';
+  panelEl.appendChild(title);
+
+  // Transport
+  const ctrlRow = row();
+  const prevBtn = btn('⏮', () => { nextInSequence(-1); showSequencer(); });
+  const autoBtn = btn(autopilot.enabled ? '⏸ Stop' : '▶ Autopilot', () => {
+    autopilot.enabled ? stopAutopilot() : startAutopilot();
+    showSequencer();
+  });
+  if (autopilot.enabled) autoBtn.classList.add('active');
+  const nextBtn = btn('⏭', () => { nextInSequence(1); showSequencer(); });
+  ctrlRow.appendChild(prevBtn);
+  ctrlRow.appendChild(autoBtn);
+  ctrlRow.appendChild(nextBtn);
+
+  const intInput = document.createElement('input');
+  intInput.type = 'number'; intInput.min = '1'; intInput.max = '120';
+  intInput.value = autopilot.interval / 1000;
+  intInput.style.cssText = 'width:60px; padding:9px 10px; background:#0a0a0c; border:1px solid #333; color:#fff; border-radius:8px; font-size:14px;';
+  intInput.addEventListener('change', () => {
+    autopilot.interval = Math.max(1, parseInt(intInput.value) || 5) * 1000;
+    if (autopilot.enabled) { stopAutopilot(); startAutopilot(); }
+  });
+  ctrlRow.appendChild(intInput);
+  const intLbl = document.createElement('span');
+  intLbl.textContent = 'sec';
+  intLbl.style.cssText = 'color:#888; font-size:13px;';
+  ctrlRow.appendChild(intLbl);
+  panelEl.appendChild(ctrlRow);
+
+  // Blackout row
+  const bRow = row();
+  const blackBtn = btn(state.blackout ? '◼ Blackout: ON' : '◻ Blackout', () => { toggleBlackout(); showSequencer(); });
+  if (state.blackout) blackBtn.classList.add('danger');
+  blackBtn.style.flex = '1';
+  bRow.appendChild(blackBtn);
+  panelEl.appendChild(bRow);
+
+  // Preset tiles grid
+  const presets = getPresets();
+  const allNames = Object.keys(presets);
+  let seq = getSequence().filter(n => allNames.includes(n));
+  // Any preset not yet in sequence gets auto-added at the end
+  for (const name of allNames) if (!seq.includes(name)) seq.push(name);
+  setSequence(seq);
+
+  if (allNames.length === 0) {
+    const empty = document.createElement('div');
+    empty.textContent = 'No saved presets yet. Tap 💾 to create presets.';
+    empty.style.cssText = 'color:#666; text-align:center; padding:14px; font-size:13px;';
+    panelEl.appendChild(empty);
+  } else {
+    const grid = document.createElement('div');
+    grid.style.cssText = 'display:grid; grid-template-columns:repeat(auto-fill, minmax(90px, 1fr)); gap:6px; margin-top:10px;';
+    for (let i = 0; i < seq.length; i++) {
+      const name = seq[i];
+      const tile = document.createElement('button');
+      tile.className = 'btn';
+      const isCurrent = i === autopilot.index;
+      tile.style.cssText = 'padding:16px 8px; min-height:64px; display:flex; flex-direction:column; align-items:center; justify-content:center; font-size:12px; background:' + (isCurrent ? '#06f' : '#15151a') + '; border:1px solid ' + (isCurrent ? '#4af' : '#333') + '; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; position:relative;';
+      const lbl = document.createElement('div');
+      lbl.textContent = name;
+      lbl.style.cssText = 'max-width:100%; overflow:hidden; text-overflow:ellipsis; font-weight:600;';
+      tile.appendChild(lbl);
+      const meta = document.createElement('div');
+      meta.textContent = (presets[name].shapes || []).length + ' shapes';
+      meta.style.cssText = 'color:' + (isCurrent ? '#cfe2ff' : '#777') + '; font-size:10px; margin-top:3px;';
+      tile.appendChild(meta);
+      tile.addEventListener('click', () => {
+        autopilot.index = i;
+        loadPreset(name);
+        showSequencer();
+      });
+      // Long-press to reorder/remove
+      let pressTimer = null;
+      tile.addEventListener('pointerdown', () => {
+        pressTimer = setTimeout(() => {
+          pressTimer = null;
+          if (confirm('Move "' + name + '" in sequence?\n\nOK = move up, Cancel = move down')) {
+            if (i > 0) { [seq[i-1], seq[i]] = [seq[i], seq[i-1]]; setSequence(seq); showSequencer(); }
+          } else {
+            if (i < seq.length - 1) { [seq[i+1], seq[i]] = [seq[i], seq[i+1]]; setSequence(seq); showSequencer(); }
+          }
+        }, 600);
+      });
+      tile.addEventListener('pointerup', () => { if (pressTimer) clearTimeout(pressTimer); });
+      tile.addEventListener('pointerleave', () => { if (pressTimer) clearTimeout(pressTimer); });
+      grid.appendChild(tile);
+    }
+    panelEl.appendChild(grid);
+    const hint = document.createElement('div');
+    hint.textContent = 'Tap a tile to load. Long-press to reorder.';
+    hint.style.cssText = 'color:#666; font-size:12px; text-align:center; margin-top:10px;';
+    panelEl.appendChild(hint);
+  }
+
+  const closeBtn = btn('Close', hidePanel);
+  closeBtn.style.cssText = 'width:100%; margin-top:10px;';
+  panelEl.appendChild(closeBtn);
+}
+document.getElementById('micBtn').addEventListener('click', () => { audio.enabled ? disableAudio() : enableAudio(); });
+document.getElementById('seqBtn').addEventListener('click', showSequencer);
+document.getElementById('calibBtn').addEventListener('click', showCalibrate);
+document.getElementById('blackoutBtn').addEventListener('click', toggleBlackout);
+
+function applyPreset(name) {
+  state.preset = name;
+  if (name === 'pit')        { state.gravity = true;  state.floor = true;  state.rainActive = false; state.paused = false; }
+  else if (name === 'rain')  { state.gravity = true;  state.floor = false; state.rainActive = true;  state.paused = false; }
+  else if (name === 'float') { state.gravity = false; state.floor = false; state.rainActive = false; state.paused = false; }
+  else if (name === 'still') { state.rainActive = false; state.paused = true; clearBalls(); }
+  syncToggleButtons();
+  document.querySelectorAll('.preset').forEach(b => b.classList.toggle('active', b.dataset.preset === name));
+  if (engine) { engine.gravity.y = state.gravity ? 1 : 0; buildWalls(); }
+}
+function syncToggleButtons() {
+  document.getElementById('gravityBtn').classList.toggle('active', state.gravity);
+  document.getElementById('floorBtn').classList.toggle('active', state.floor);
+  document.getElementById('spawnRainBtn').classList.toggle('active', state.rainActive);
+}
+document.querySelectorAll('.preset').forEach(b => b.addEventListener('click', () => applyPreset(b.dataset.preset)));
+
+function markCustom() {
+  state.preset = 'custom';
+  document.querySelectorAll('.preset').forEach(b => b.classList.remove('active'));
+}
+
+document.getElementById('gravityBtn').addEventListener('click', () => {
+  state.gravity = !state.gravity;
+  if (engine) engine.gravity.y = state.gravity ? 1 : 0;
+  syncToggleButtons(); markCustom();
+});
+document.getElementById('floorBtn').addEventListener('click', () => {
+  state.floor = !state.floor;
+  if (engine) buildWalls();
+  syncToggleButtons(); markCustom();
+});
+document.getElementById('spawnRainBtn').addEventListener('click', () => {
+  state.rainActive = !state.rainActive;
+  syncToggleButtons(); markCustom();
+});
+document.getElementById('shakeBtn').addEventListener('click', () => {
+  for (const b of balls) {
+    Matter.Body.setVelocity(b.body, { x: (Math.random()-0.5)*20, y: -Math.random()*15 });
+  }
+});
+document.getElementById('clearBallsBtn').addEventListener('click', clearBalls);
+
+// Triple-tap to exit projection or pseudo-fullscreen
+let tapTimes = [];
+canvas.addEventListener('pointerdown', (e) => {
+  const inFake = document.body.classList.contains('fake-fullscreen');
+  if (state.mode !== 'project' && !inFake) return;
+  const t = Date.now();
+  tapTimes.push(t);
+  tapTimes = tapTimes.filter(x => t - x < 700);
+  if (tapTimes.length >= 3) {
+    tapTimes = [];
+    if (state.mode === 'project') setMode('edit');
+    else { document.body.classList.remove('fake-fullscreen'); resize(); }
+  }
+});
+
+function updateUI() {
+  document.getElementById('deleteBtn').style.opacity = state.selectedId ? '1' : '0.5';
+  document.getElementById('propsBtn').style.opacity = state.selectedId ? '1' : '0.5';
+}
+
+// ========== Properties panel ==========
+function showPanel() {
+  const s = selectedShape();
+  if (!s) return;
+  panelEl.classList.remove('hidden');
+  panelEl.innerHTML = '';
+  const title = document.createElement('h3');
+  title.textContent = s.type.toUpperCase() + ' · Properties';
+  panelEl.appendChild(title);
+
+  const mediaRow = row();
+  mediaRow.appendChild(label('Media'));
+  const prev = document.createElement('div');
+  prev.className = 'preview';
+  if (s.media && s.media.ready) {
+    if (s.media.kind === 'image') prev.style.backgroundImage = `url(${s.media.src})`;
+    else prev.textContent = '▶ video';
+  }
+  mediaRow.appendChild(prev);
+  const pickBtn = btn('📁 Pick image/video', () => pickMedia(s));
+  mediaRow.appendChild(pickBtn);
+  const clearM = btn('✕', () => { clearMedia(s); showPanel(); render(); });
+  clearM.style.minWidth = '40px';
+  mediaRow.appendChild(clearM);
+  panelEl.appendChild(mediaRow);
+
+  // Fit controls (only for image/video)
+  if (s.media && (s.media.kind === 'image' || s.media.kind === 'video')) {
+    const fitWrap = document.createElement('div');
+    fitWrap.style.cssText = 'background:rgba(255,255,255,0.03); border-radius:10px; padding:8px 10px; margin-bottom:10px; border:1px solid #2a2a2e;';
+    const ft = document.createElement('div');
+    ft.textContent = 'Fit media';
+    ft.style.cssText = 'font-size:12px; color:#888; text-transform:uppercase; letter-spacing:0.5px; margin-bottom:6px;';
+    fitWrap.appendChild(ft);
+
+    const zoomRow = row();
+    zoomRow.appendChild(label('Zoom'));
+    const zoom = document.createElement('input');
+    zoom.type = 'range'; zoom.min = '0.3'; zoom.max = '5'; zoom.step = '0.02';
+    zoom.value = s.media.scale || 1;
+    const zoomVal = document.createElement('span');
+    zoomVal.textContent = (+zoom.value).toFixed(2) + 'x';
+    zoomVal.style.cssText = 'color:#aaa; font-size:12px; min-width:44px; text-align:right;';
+    zoom.addEventListener('input', () => {
+      s.media.scale = parseFloat(zoom.value);
+      zoomVal.textContent = (+zoom.value).toFixed(2) + 'x';
+      render();
+    });
+    zoomRow.appendChild(zoom);
+    zoomRow.appendChild(zoomVal);
+    fitWrap.appendChild(zoomRow);
+
+    const xRow = row();
+    xRow.appendChild(label('Offset X'));
+    const xIn = document.createElement('input');
+    xIn.type = 'range'; xIn.min = '-1.5'; xIn.max = '1.5'; xIn.step = '0.01';
+    xIn.value = s.media.offsetX || 0;
+    xIn.addEventListener('input', () => { s.media.offsetX = parseFloat(xIn.value); render(); });
+    xRow.appendChild(xIn);
+    fitWrap.appendChild(xRow);
+
+    const yRow = row();
+    yRow.appendChild(label('Offset Y'));
+    const yIn = document.createElement('input');
+    yIn.type = 'range'; yIn.min = '-1.5'; yIn.max = '1.5'; yIn.step = '0.01';
+    yIn.value = s.media.offsetY || 0;
+    yIn.addEventListener('input', () => { s.media.offsetY = parseFloat(yIn.value); render(); });
+    yRow.appendChild(yIn);
+    fitWrap.appendChild(yRow);
+
+    const resetBtn = btn('Reset fit', () => {
+      s.media.scale = 1; s.media.offsetX = 0; s.media.offsetY = 0;
+      showPanel(); render();
+    });
+    resetBtn.style.width = '100%';
+    fitWrap.appendChild(resetBtn);
+
+    panelEl.appendChild(fitWrap);
+  }
+
+  const fxRow = row();
+  fxRow.appendChild(label('Effect'));
+  const makeFxBtn = (name, handler, active) => {
+    const b = btn(name, handler);
+    b.style.minWidth = '56px'; b.style.padding = '6px 10px';
+    if (active) b.classList.add('active');
+    return b;
+  };
+  fxRow.appendChild(makeFxBtn('None', () => { setEffect(s, null); showPanel(); }, !s.media));
+  for (const ef of EFFECTS) {
+    const active = s.media && s.media.kind === 'gen' && s.media.effect === ef;
+    fxRow.appendChild(makeFxBtn(ef[0].toUpperCase() + ef.slice(1), () => { setEffect(s, ef); showPanel(); }, active));
+  }
+  panelEl.appendChild(fxRow);
+
+  const matRow = row();
+  matRow.appendChild(label('Material'));
+  for (const m of MATERIALS) {
+    const active = s.media && s.media.kind === 'gen' && s.media.effect === m;
+    matRow.appendChild(makeFxBtn(m[0].toUpperCase() + m.slice(1), () => { setEffect(s, m); showPanel(); }, active));
+  }
+  panelEl.appendChild(matRow);
+
+  const colorRow = row();
+  colorRow.appendChild(label('Fill'));
+  const col = document.createElement('input');
+  col.type = 'color'; col.value = s.fill;
+  col.addEventListener('input', () => { s.fill = col.value; render(); });
+  colorRow.appendChild(col);
+  colorRow.appendChild(label('Stroke'));
+  const col2 = document.createElement('input');
+  col2.type = 'color'; col2.value = s.stroke;
+  col2.addEventListener('input', () => { s.stroke = col2.value; render(); });
+  colorRow.appendChild(col2);
+  panelEl.appendChild(colorRow);
+
+  const bounceRow = row();
+  bounceRow.appendChild(label('Bounciness'));
+  const rng = document.createElement('input');
+  rng.type = 'range'; rng.min = '0'; rng.max = '1.2'; rng.step = '0.05'; rng.value = s.restitution;
+  rng.addEventListener('input', () => { s.restitution = parseFloat(rng.value); if (engine) addBody(s); });
+  bounceRow.appendChild(rng);
+  panelEl.appendChild(bounceRow);
+
+  const outRow = row();
+  outRow.appendChild(label('Outline in Play/Project'));
+  const cb = document.createElement('input');
+  cb.type = 'checkbox'; cb.checked = s.showOutline;
+  cb.style.transform = 'scale(1.4)'; cb.style.marginLeft = '8px';
+  cb.addEventListener('change', () => { s.showOutline = cb.checked; render(); });
+  outRow.appendChild(cb);
+  panelEl.appendChild(outRow);
+
+  const collRow = row();
+  collRow.appendChild(label('Collider'));
+  const cb2 = document.createElement('input');
+  cb2.type = 'checkbox'; cb2.checked = s.collider;
+  cb2.style.transform = 'scale(1.4)'; cb2.style.marginLeft = '8px';
+  cb2.addEventListener('change', () => { s.collider = cb2.checked; if (engine) { removeBody(s.id); addBody(s); } });
+  collRow.appendChild(cb2);
+  panelEl.appendChild(collRow);
+
+  const closeBtn = btn('Close', hidePanel);
+  closeBtn.style.width = '100%'; closeBtn.style.marginTop = '6px';
+  panelEl.appendChild(closeBtn);
+}
+function hidePanel() { panelEl.classList.add('hidden'); }
+function row() { const r = document.createElement('div'); r.className = 'row'; return r; }
+function label(t) { const l = document.createElement('label'); l.textContent = t; return l; }
+function btn(t, fn) { const b = document.createElement('button'); b.className = 'btn'; b.textContent = t; b.addEventListener('click', fn); return b; }
+
+// ========== Media loading ==========
+function pickMedia(shape) {
+  fileInput.onchange = () => {
+    const f = fileInput.files[0]; if (!f) return;
+    loadMediaFile(shape, f);
+    fileInput.value = '';
+  };
+  fileInput.click();
+}
+function loadMediaFile(shape, file) {
+  clearMedia(shape);
+  const mediaId = 'm_' + uid();
+  idbPut(mediaId, file).catch(e => console.warn('media persist failed', e));
+  attachMediaBlob(shape, file, mediaId, file.type);
+  showPanel();
+}
+function attachMediaBlob(shape, blob, mediaId, mime) {
+  const existing = shape.media || {};
+  const fit = {
+    scale: typeof existing.scale === 'number' ? existing.scale : 1,
+    offsetX: typeof existing.offsetX === 'number' ? existing.offsetX : 0,
+    offsetY: typeof existing.offsetY === 'number' ? existing.offsetY : 0,
+  };
+  const url = URL.createObjectURL(blob);
+  const isVideo = (mime || '').startsWith('video') || (existing.kind === 'video');
+  if (isVideo) {
+    const v = document.createElement('video');
+    v.src = url; v.muted = true; v.loop = true; v.playsInline = true; v.autoplay = true;
+    v.setAttribute('playsinline', ''); v.setAttribute('webkit-playsinline', '');
+    v.addEventListener('loadeddata', () => { if (shape.media) { shape.media.ready = true; render(); } });
+    v.play().catch(()=>{});
+    shape.media = Object.assign({ kind: 'video', src: url, elem: v, ready: false, mediaId, mime }, fit);
+  } else {
+    const img = new Image();
+    img.onload = () => { if (shape.media) { shape.media.ready = true; render(); } };
+    img.src = url;
+    shape.media = Object.assign({ kind: 'image', src: url, elem: img, ready: false, mediaId, mime }, fit);
+  }
+}
+async function restoreMediaForShape(shape) {
+  try {
+    const blob = await idbGet(shape.media.mediaId);
+    if (!blob) { shape.media = null; return; }
+    attachMediaBlob(shape, blob, shape.media.mediaId, blob.type || shape.media.mime);
+  } catch(e) { console.warn('media restore failed', e); }
+}
+function clearMedia(shape) {
+  if (shape.media) {
+    if (shape.media.kind === 'video') { try { shape.media.elem.pause(); shape.media.elem.src = ''; } catch(e){} }
+    if (shape.media.kind === 'image' || shape.media.kind === 'video') { try { URL.revokeObjectURL(shape.media.src); } catch(e){} }
+  }
+  shape.media = null;
+}
+function setEffect(shape, effect) {
+  clearMedia(shape);
+  if (effect) shape.media = { kind: 'gen', effect };
+}
+
+// ========== Loop ==========
+let lastRain = 0;
+function tick(t) {
+  sampleAudio();
+  if (engine && !state.paused) {
+    Matter.Engine.update(engine, 1000/60);
+    if (state.rainActive && t - lastRain > 80) {
+      lastRain = t;
+      spawnBall(Math.random() * W(), -20, 10 + Math.random()*20);
+    }
+    if (audio.enabled && audio.beat && (state.mode === 'play' || state.mode === 'project')) {
+      for (let i = 0; i < 5; i++) spawnBall(Math.random() * W(), -10, 12 + Math.random() * 20);
+    }
+    // recycle balls that fell out
+    for (let i = balls.length - 1; i >= 0; i--) {
+      const b = balls[i];
+      if (b.body.position.y > H() + 500 || b.body.position.y < -500 || b.body.position.x < -500 || b.body.position.x > W() + 500) {
+        Matter.Composite.remove(world, b.body);
+        balls.splice(i, 1);
+      }
+    }
+  }
+  // Keep videos painting
+  render();
+  requestAnimationFrame(tick);
+}
+requestAnimationFrame(tick);
+
+// ========== Persistence ==========
+function serializeShapes() {
+  return state.shapes.map(s => {
+    const out = {
+      id: s.id, type: s.type, points: s.points, rotation: s.rotation,
+      fill: s.fill, stroke: s.stroke, showOutline: s.showOutline,
+      collider: s.collider, restitution: s.restitution, friction: s.friction,
+      effect: null, mediaId: null, mediaKind: null, mediaMime: null,
+    };
+    if (s.media) {
+      if (s.media.kind === 'gen') out.effect = s.media.effect;
+      else if (s.media.mediaId) {
+        out.mediaId = s.media.mediaId; out.mediaKind = s.media.kind; out.mediaMime = s.media.mime || null;
+        out.mediaScale = s.media.scale || 1;
+        out.mediaOffsetX = s.media.offsetX || 0;
+        out.mediaOffsetY = s.media.offsetY || 0;
+      }
+    }
+    return out;
+  });
+}
+function deserializeShapes(data) {
+  return data.map(s => {
+    let media = null;
+    if (s.effect) media = { kind: 'gen', effect: s.effect };
+    else if (s.mediaId) media = {
+      kind: s.mediaKind || 'image', mediaId: s.mediaId, mime: s.mediaMime || '', ready: false,
+      scale: typeof s.mediaScale === 'number' ? s.mediaScale : 1,
+      offsetX: typeof s.mediaOffsetX === 'number' ? s.mediaOffsetX : 0,
+      offsetY: typeof s.mediaOffsetY === 'number' ? s.mediaOffsetY : 0,
+    };
+    const shape = Object.assign({}, s, { media });
+    delete shape.effect; delete shape.mediaId; delete shape.mediaKind; delete shape.mediaMime;
+    delete shape.mediaScale; delete shape.mediaOffsetX; delete shape.mediaOffsetY;
+    if (shape.media && shape.media.mediaId) restoreMediaForShape(shape);
+    return shape;
+  });
+}
+function getPresets() {
+  try { return JSON.parse(localStorage.getItem('surfa.presets') || '{}'); } catch(_) { return {}; }
+}
+function setPresets(p) { try { localStorage.setItem('surfa.presets', JSON.stringify(p)); } catch(_){} }
+function savePreset(name) {
+  const presets = getPresets();
+  presets[name] = { shapes: serializeShapes(), savedAt: Date.now() };
+  setPresets(presets);
+}
+function deletePreset(name) {
+  const presets = getPresets();
+  delete presets[name];
+  setPresets(presets);
+}
+function loadPreset(name) {
+  const presets = getPresets();
+  const p = presets[name];
+  if (!p) return;
+  startTransition();
+  for (const s of state.shapes) { removeBody(s.id); clearMedia(s); }
+  state.shapes = deserializeShapes(p.shapes);
+  state.selectedId = null;
+  if (engine) rebuildAllBodies();
+  updateUI(); render();
+  showHint('Loaded: ' + name);
+}
+function load() {
+  try {
+    const raw = localStorage.getItem('surfa.current') || localStorage.getItem('surfa.shapes');
+    if (!raw) return;
+    state.shapes = deserializeShapes(JSON.parse(raw));
+  } catch(e){}
+}
+setInterval(() => { try { localStorage.setItem('surfa.current', JSON.stringify(serializeShapes())); } catch(_){} }, 2000);
+
+// ========== Wake lock ==========
+let wakeLock = null;
+async function requestWakeLock() {
+  try { if ('wakeLock' in navigator) wakeLock = await navigator.wakeLock.request('screen'); } catch(e){}
+}
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'visible' && (state.mode === 'play' || state.mode === 'project')) requestWakeLock();
+});
+
+// Prevent iOS double-tap zoom / bounce
+document.addEventListener('touchmove', e => { if (e.target === canvas) e.preventDefault(); }, { passive: false });
+document.addEventListener('gesturestart', e => e.preventDefault());
+
+// ========== Draggable bars ==========
+const draggables = [];
+function makeDraggable(el, key) {
+  const handle = el.querySelector('.drag-handle');
+  if (!handle) return;
+  let drag = null;
+  handle.addEventListener('pointerdown', (e) => {
+    e.preventDefault(); e.stopPropagation();
+    const r = el.getBoundingClientRect();
+    drag = { dx: e.clientX - r.left, dy: e.clientY - r.top, id: e.pointerId };
+    try { handle.setPointerCapture(e.pointerId); } catch(_){}
+  });
+  handle.addEventListener('pointermove', (e) => {
+    if (!drag || drag.id !== e.pointerId) return;
+    e.preventDefault();
+    applyBarPos(el, e.clientX - drag.dx, e.clientY - drag.dy);
+  });
+  const end = (e) => {
+    if (!drag) return;
+    try { handle.releasePointerCapture(drag.id); } catch(_){}
+    drag = null;
+    const r = el.getBoundingClientRect();
+    localStorage.setItem(key, JSON.stringify({ left: r.left, top: r.top }));
+  };
+  handle.addEventListener('pointerup', end);
+  handle.addEventListener('pointercancel', end);
+  draggables.push({ el, key });
+  // Restore after layout settles
+  requestAnimationFrame(() => {
+    const raw = localStorage.getItem(key);
+    if (raw) { try { const p = JSON.parse(raw); applyBarPos(el, p.left, p.top); } catch(_){} }
+  });
+}
+function applyBarPos(el, left, top) {
+  const w = el.offsetWidth, h = el.offsetHeight;
+  const vw = W(), vh = H();
+  left = Math.max(4, Math.min(vw - w - 4, left));
+  top  = Math.max(4, Math.min(vh - h - 4, top));
+  el.style.left = left + 'px';
+  el.style.top = top + 'px';
+  el.style.right = 'auto';
+  el.style.bottom = 'auto';
+  el.style.transform = 'none';
+}
+window.addEventListener('resize', () => {
+  for (const d of draggables) {
+    const raw = localStorage.getItem(d.key);
+    if (raw) { try { const p = JSON.parse(raw); applyBarPos(d.el, p.left, p.top); } catch(_){} }
+  }
+});
+makeDraggable(document.getElementById('topbar'), 'surfa.pos.top');
+makeDraggable(document.getElementById('bottombar'), 'surfa.pos.side');
+
+// ========== Bootstrap ==========
+load();
+loadCalibration();
+if (state.calibration.H && state.calibration.applyWarp) {
+  document.getElementById('calibBtn').classList.add('active');
+  requestAnimationFrame(applyCanvasWarp);
+}
+// Re-apply warp on viewport resize
+window.addEventListener('resize', () => setTimeout(applyCanvasWarp, 50));
+if (window.visualViewport) window.visualViewport.addEventListener('resize', () => setTimeout(applyCanvasWarp, 50));
+updateUI();
+
+// If empty, seed a couple of example shapes so the user sees something
+if (state.shapes.length === 0) {
+  state.shapes.push(newRect(0.3, 0.4, 0.2));
+  state.shapes.push(newCircle(0.65, 0.55, 0.1));
+  showHint('Tap Map tools to draw shapes on your surfaces');
+}
+render();
+</script>
+</body>
+</html>
