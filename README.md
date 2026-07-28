@@ -37,19 +37,19 @@ Draw and edit the shapes that correspond to real objects the projector will ligh
 
 | Tool | Action |
 |---|---|
-| 👆 Select | Tap a shape to select it. Drag to move. Handles let you resize/reshape/rotate. |
-| ▭ Rectangle | Drag to draw a rectangle. |
-| ◯ Circle | Drag to draw a circle. |
-| ⬡ Polygon | Tap to add points; tap near the start point (or double-tap) to close the shape. |
-| 🎨 Properties | Opens the shape's properties panel (media, colors, physics, fit). |
-| 🗑 Delete | Deletes the selected shape. |
-| 🧹 Clear | Deletes all shapes. |
+| Select (arrow) | Tap a shape to select it. Drag to move. Handles let you resize/reshape/rotate. |
+| Rectangle | Drag to draw a rectangle. |
+| Circle | Drag to draw a circle. |
+| Polygon | Tap to add points; tap near the start point (or double-tap) to close the shape. |
+| Properties (sliders) | Opens the shape's properties panel (media, colors, physics, fit). |
+| Delete | Deletes the selected shape. |
+| Clear all | Deletes all shapes. |
 
 **Double-tap any shape** to jump straight to its properties panel.
 
 #### Shape properties
 
-- **Media** — pick an image or video from the device (📁), or clear it (✕). Media is clipped to the shape and cover-fit by default.
+- **Media** — pick an image or video from the device, or clear it (✕). Media is clipped to the shape and cover-fit by default.
 - **Fit media** — Zoom slider (0.3×–5×) and Offset X/Y sliders to pan/scale the image or video inside the shape when it doesn't line up with the object.
 - **Effect** — procedural animated fills: `Stripes`, `Plasma`, `Checker`, `Sweep`, `Strobe`.
 - **Material** — faux-3D lit materials: `Metal`, `Chrome`, `Gold`, `Glass`, `Wood`, each with an animated specular highlight for a sense of depth.
@@ -66,10 +66,10 @@ A physics sandbox (via [Matter.js](https://brm.io/matter-js/)) for testing how b
 
 | Preset | Behavior |
 |---|---|
-| ⚽ Pit | Gravity on, floor on — classic ball pit. Tap to drop balls. |
-| 🌧 Rain | Gravity on, floor off — endless falling balls, no accumulation. |
-| 🌌 Float | Zero gravity — balls drift where flicked. |
-| 🖼 Still | Physics frozen, no balls — pure projection-mapping preview. |
+| Pit | Gravity on, floor on — classic ball pit. Tap to drop balls. |
+| Rain | Gravity on, floor off — endless falling balls, no accumulation. |
+| Float | Zero gravity — balls drift where flicked. |
+| Still | Physics frozen, no balls — pure projection-mapping preview. |
 
 Individual toggles (Gravity / Floor / Rain / Shake / Clear) are also available and switch the preset indicator to "custom" when used directly.
 
@@ -81,21 +81,21 @@ Fullscreen output mode with no UI, pure black background — what actually goes 
 
 ## Top bar
 
-| Icon | Action |
+| Button | Action |
 |---|---|
-| 🎤 | Toggle microphone audio-reactivity — effects/materials speed up with loudness, flash on detected beats, and beats spawn ball bursts in Play/Project. |
-| 🎯 | Open **Calibrate** — camera-assisted projector alignment (see below). |
-| 🎬 | Open **Sequencer** — organize saved presets into a cued show. |
-| ◼ | Instant **Blackout** toggle. |
-| ⛶ | Toggle fullscreen. |
-| 💾 | Open **Presets** — save/load/delete named scenes. |
+| Mic | Toggle microphone audio-reactivity — effects/materials speed up with loudness, flash on detected beats, and beats spawn ball bursts in Play/Project. |
+| Calibrate | Open **Calibrate** — camera-assisted projector alignment (see below). |
+| Sequencer | Open **Sequencer** — organize saved presets into a cued show. |
+| Blackout | Instant **Blackout** toggle. |
+| Fullscreen | Toggle fullscreen. |
+| Presets | Open **Presets** — save/load/delete named scenes. |
 
-Both toolbars (top pill, side pill) have a drag handle (`⋮⋮` / `⋯`) — drag them anywhere on screen; position is remembered.
+Both toolbars (top pill, side pill) have a drag handle — drag them anywhere on screen; position is remembered.
 
 ## Presets & Sequencer
 
-- **💾 Presets** — save the current set of shapes (geometry, colors, effects/materials, physics) under a name. Load, overwrite, or delete any saved preset. The current working state also auto-saves every 2 seconds so a refresh doesn't lose work.
-- **🎬 Sequencer** — arrange saved presets into an ordered show:
+- **Presets** — save the current set of shapes (geometry, colors, effects/materials, physics) under a name. Load, overwrite, or delete any saved preset. The current working state also auto-saves every 2 seconds so a refresh doesn't lose work.
+- **Sequencer** — arrange saved presets into an ordered show:
   - Tap a tile to load that preset with a smooth crossfade transition.
   - ▶ **Autopilot** auto-advances through the sequence on a timer (configurable interval).
   - ⏮ / ⏭ step manually.
@@ -104,7 +104,7 @@ Both toolbars (top pill, side pill) have a drag handle (`⋮⋮` / `⋯`) — dr
 
 > **Note:** image/video files themselves are stored in the browser's IndexedDB (not just referenced by path — browsers don't expose real file paths for security reasons), so they persist across reloads and are restored automatically when a preset loads. This storage is local to the browser/device it was created on.
 
-## 🎯 Calibrate — camera-assisted projector alignment
+## Calibrate — camera-assisted projector alignment
 
 Helps line up the projected canvas with real objects using nothing but your phone's camera — no external libraries, runs entirely in-browser.
 
